@@ -70,7 +70,12 @@ export function parseArgToClarityValue(arg: unknown): ClarityValue {
         case "string-utf8":
           return stringUtf8CV(typedArg.value as string);
         case "bool":
-          return boolCV(typedArg.value as boolean);
+          // boolCV treats any truthy value as true, so "false" or "no" would
+          // silently sign as `true`. Require an actual boolean (#505).
+          if (typeof typedArg.value !== "boolean") {
+            throw new Error("bool type requires a boolean value");
+          }
+          return boolCV(typedArg.value);
         case "principal":
           return principalCV(typedArg.value as string);
         case "buffer":
