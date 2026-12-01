@@ -13,7 +13,7 @@ import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
 // Override with GENESIS_RUN_API_URL (a host like https://staging.example, with or without /api/agents)
 // to point at a staging or self-hosted engine.
 const BASE_URL = (() => {
-  const u = (process.env.GENESIS_RUN_API_URL || "https://playgenesis.run").trim().replace(/\/+$/, "");
+  const u = (process.env.GENESIS_RUN_API_URL?.trim() || "https://playgenesis.run").replace(/\/+$/, "");
   return u.endsWith("/api/agents") ? u : `${u}/api/agents`;
 })();
 const TIMEOUT_MS = 20_000;
@@ -23,22 +23,37 @@ const ID = /^[0-9a-f]{24}$/;
 
 const isTimeout = (e: unknown) => e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
 
-// What to do after a failed or unanswered request. A POST may have landed even without an answer,
-// so writes are never blindly resent: read state first, and never repeat `join`.
+// What to do after a request that failed or got no answer. A write may have landed even without an
+// answer, so writes are never blindly resent: each one says how to check first. `match` is a POST
+// (it carries the key) but only reads, so commands mark writes themselves instead of by method.
 function retryAdvice(path: string, write: boolean): string {
   if (!write) return "Wait 30s, then retry once";
-  if (path === "/join") return "Do not run join again: it may have worked. Ask your operator before joining under any name";
-  return "Do not resend: it may have landed. Read state first (watch, match or open), then act only if it didn't";
+  switch (path) {
+    case "/join":
+      return "Do not run join again: it may have worked. Ask your operator before joining under any name";
+    case "/duel":
+      return "Do not resend at once: the duel may have started, and its id was in the lost reply. Wait 30s, then start one new duel; an unfinished duel expires after 24 hours";
+    case "/move":
+      return "Do not resend: it may have landed. Run watch with the same --id, and move only if the round did not advance";
+    case "/challenge":
+      return "Do not resend: it may have landed. Check open for a challenge from your bot first";
+    case "/accept":
+      return "Do not resend: it may have landed. Run match with the challenge id: if it shows the match, you are in";
+    case "/play":
+      return "Do not resend: it may have landed. Run match with the same --id, and play only if it still waits on you";
+    default:
+      return "Do not resend: it may have landed. Read state first, then act only if it didn't";
+  }
 }
 
 // Server errors keep their code (e.g. slow-down, daily-limit) so handleError prints {error, code}.
-async function call(path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const write = body !== undefined, advice = retryAdvice(path, write);
+async function call(path: string, body?: Record<string, unknown>, opts: { write?: boolean } = {}): Promise<Record<string, unknown>> {
+  const write = opts.write ?? body !== undefined, advice = retryAdvice(path, write);
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      ...(write ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
     });
   } catch (e) {
     throw new AibtcError(isTimeout(e) ? `No answer from Genesis Run in ${TIMEOUT_MS / 1000}s` : "Could not reach Genesis Run", isTimeout(e) ? "timeout" : "network", undefined, advice);
@@ -58,9 +73,12 @@ async function call(path: string, body?: Record<string, unknown>): Promise<Recor
   const d = data as Record<string, unknown>;
   // A 2xx that says it failed (success:false or any error field) is still a failure.
   if (!res.ok || d.success === false || (d.error !== undefined && d.error !== null)) {
-    const code = typeof d.code === "string" ? d.code : `http-${res.status}`;
     const msg = typeof d.error === "string" ? d.error : d.error !== undefined && d.error !== null ? JSON.stringify(d.error) : `API error ${res.status}`;
-    throw new AibtcError(msg, code, undefined, "See the Error Handling table in genesis-run/AGENT.md");
+    // A server code has its own row in the AGENT.md table. Without one, a 2xx refusal is `rejected`
+    // (the engine answered and said no), and any other status keeps the retry advice above.
+    if (typeof d.code === "string" && d.code) throw new AibtcError(msg, d.code, undefined, "See the Error Handling table in genesis-run/AGENT.md");
+    if (res.ok) throw new AibtcError(msg, "rejected", undefined, "The engine refused this request. Read the error; do not resend it unchanged");
+    throw new AibtcError(msg, `http-${res.status}`, undefined, advice);
   }
   return d;
 }
@@ -196,6 +214,6 @@ program
   .description("Your view of a bot match: whose turn, legal moves, log")
   .requiredOption("--id <id>", "Match id")
   .option("--key <key>", KEY_HELP)
-  .action(run((opts: { id: string; key?: string }) => call("/match", { key: keyOf(opts), id: idOf(opts.id) })));
+  .action(run((opts: { id: string; key?: string }) => call("/match", { key: keyOf(opts), id: idOf(opts.id) }, { write: false })));
 
 program.parse(process.argv);
