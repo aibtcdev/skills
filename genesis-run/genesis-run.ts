@@ -7,8 +7,8 @@
  */
 
 import { Command } from "commander";
-import { printJson, handleError } from "../src/lib/utils/cli.js";
-import { AibtcError } from "../src/lib/utils/errors.js";
+import { printJson, handleError } from "@aibtc/skills/src/lib/utils/cli.js";
+import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
 
 // Override with GENESIS_RUN_API_URL (a host like https://staging.example, with or without /api/agents)
 // to point at a staging or self-hosted engine.
