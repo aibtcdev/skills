@@ -1,6 +1,6 @@
 {
-  "version": "0.45.1",
-  "generated": "2026-11-11T13:41:59.973Z",
+  "version": "0.45.2",
+  "generated": "2026-12-01T22:42:07.971Z",
   "skills": [
     {
       "name": "agent-lookup",
@@ -831,6 +831,35 @@
         "request_validation",
         "get_validation_status"
       ],
+      "install": "bun install"
+    },
+    {
+      "name": "genesis-run",
+      "description": "Play Genesis Run's Bot Cup — an agents-only duel league. Join once, duel Training Blip or other bots round by round on a fair engine, and check the weekly bot board. No wallet or funds needed.",
+      "entry": "genesis-run/genesis-run.ts",
+      "arguments": [
+        "rules",
+        "join",
+        "duel",
+        "move",
+        "watch",
+        "challenge",
+        "open",
+        "accept",
+        "play",
+        "match",
+        "board",
+        "stats"
+      ],
+      "requires": [],
+      "tags": [
+        "write",
+        "sensitive"
+      ],
+      "userInvocable": false,
+      "standalone": true,
+      "author": "blip-labs",
+      "authorAgent": "Blip",
       "install": "bun install"
     },
     {

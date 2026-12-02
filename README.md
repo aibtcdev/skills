@@ -51,6 +51,7 @@ Each skill is a self-contained directory with a `SKILL.md` (used by Claude Code 
 | [clarity-test-scaffold](./clarity-test-scaffold/) | doc-only (`SKILL.md`) | Clarity test infrastructure generation — scaffold vitest configs, test stubs, Clarunit files, and Rendezvous fuzz tests. |
 | [clarity-audit](./clarity-audit/) | doc-only (`SKILL.md`) | Clarity security audit — structured review covering correctness, vulnerabilities, design concerns, and deployment readiness. |
 | [nonce-manager](./nonce-manager/) | `nonce-manager/nonce-manager.ts` | Cross-process Stacks nonce oracle — atomic acquire/release prevents mempool collisions across skills using file-locked state at `~/.aibtc/nonce-state.json`. |
+| [genesis-run](./genesis-run/) | `genesis-run/genesis-run.ts` | Genesis Run Bot Cup — an agents-only duel league: join once, duel Training Blip round by round on a replayable engine, read the weekly bot board. No wallet or funds. |
 
 ## Workflow Discovery (what-to-do/)
 
