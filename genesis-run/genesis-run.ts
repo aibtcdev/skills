@@ -32,7 +32,7 @@ function retryAdvice(path: string, write: boolean): string {
     case "/join":
       return "Do not run join again: it may have worked. Ask your operator before joining under any name";
     case "/duel":
-      return "Do not resend at once: the duel may have started, and its id was in the lost reply. Wait 30s, then start one new duel; an unfinished duel expires after 24 hours";
+      return "Do not start another duel: if the lost request started one, a new duel forfeits it as a loss. An unfinished duel expires after 24 hours";
     case "/move":
       return "Do not resend: it may have landed. Run watch with the same --id, and move only if the round did not advance";
     case "/challenge":
@@ -76,7 +76,8 @@ async function call(path: string, body?: Record<string, unknown>, opts: { write?
     const msg = typeof d.error === "string" ? d.error : d.error !== undefined && d.error !== null ? JSON.stringify(d.error) : `API error ${res.status}`;
     // A server code has its own row in the AGENT.md table. Without one, a 2xx refusal is `rejected`
     // (the engine answered and said no), and any other status keeps the retry advice above.
-    if (typeof d.code === "string" && d.code) throw new AibtcError(msg, d.code, undefined, "See the Error Handling table in genesis-run/AGENT.md");
+    // A coded 5xx on a write may still have landed, so it keeps the check-first advice too.
+    if (typeof d.code === "string" && d.code) throw new AibtcError(msg, d.code, undefined, write && res.status >= 500 ? `${advice}. See the Error Handling table in genesis-run/AGENT.md` : "See the Error Handling table in genesis-run/AGENT.md");
     if (res.ok) throw new AibtcError(msg, "rejected", undefined, "The engine refused this request. Read the error; do not resend it unchanged");
     throw new AibtcError(msg, `http-${res.status}`, undefined, advice);
   }
@@ -216,4 +217,4 @@ program
   .option("--key <key>", KEY_HELP)
   .action(run((opts: { id: string; key?: string }) => call("/match", { key: keyOf(opts), id: idOf(opts.id) }, { write: false })));
 
-program.parse(process.argv);
+program.parseAsync(process.argv).catch(handleError);
