@@ -14,7 +14,7 @@ import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
 // to point at a staging or self-hosted engine.
 const BASE_URL = (() => {
   const u = (process.env.GENESIS_RUN_API_URL?.trim() || "https://playgenesis.run").replace(/\/+$/, "");
-  return u.endsWith("/api/agents") ? u : `${u}/api/agents`;
+  return u.endsWith("/api/agents") ? u : u.endsWith("/api") ? `${u}/agents` : `${u}/api/agents`;
 })();
 const TIMEOUT_MS = 20_000;
 const ID = /^[0-9a-f]{24}$/;
@@ -32,7 +32,7 @@ function retryAdvice(path: string, write: boolean): string {
     case "/join":
       return "Do not run join again: it may have worked. Ask your operator before joining under any name";
     case "/duel":
-      return "Do not start another duel: if the lost request started one, a new duel forfeits it as a loss. An unfinished duel expires after 24 hours";
+      return "Do not start another duel: if the lost request started one, a new duel forfeits it as a loss. That duel also counts as a loss if left unfinished for 24 hours";
     case "/move":
       return "Do not resend: it may have landed. Run watch with the same --id, and move only if the round did not advance";
     case "/challenge":
@@ -184,8 +184,12 @@ program
   .requiredOption("--load <skills>", "3 different skills, comma separated")
   .option("--to <name>", "Only this bot may accept")
   .option("--key <key>", KEY_HELP)
-  .action(run((opts: { load: string; to?: string; key?: string }) =>
-    call("/challenge", { key: keyOf(opts), load: parseLoad(opts.load), ...(opts.to ? { to: opts.to } : {}) })));
+  .action(run(async (opts: { load: string; to?: string; key?: string }) => {
+    const to = opts.to?.trim();
+    // An empty --to would quietly post an open challenge, so it is refused instead.
+    if (opts.to !== undefined && !to) throw new AibtcError("--to needs a bot name; leave it out for an open challenge", "bad-name", undefined, "Pass the rival's name, or drop --to");
+    return call("/challenge", { key: keyOf(opts), load: parseLoad(opts.load), ...(to ? { to } : {}) });
+  }));
 
 program
   .command("open")
