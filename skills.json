@@ -1,6 +1,6 @@
 {
-  "version": "0.45.1",
-  "generated": "2026-11-11T13:41:59.973Z",
+  "version": "0.45.2",
+  "generated": "2026-12-02T13:47:24.584Z",
   "skills": [
     {
       "name": "agent-lookup",
@@ -2489,6 +2489,41 @@
         "tenero_wallet_trades",
         "tenero_whale_trades"
       ],
+      "install": "bun install"
+    },
+    {
+      "name": "terlos-privacy",
+      "description": "Private payments on Stacks with Zion, the Terlos shielded pool (zk-STARK proofs verified on chain) — deposit STX, sBTC or USDCx into private notes, get shielded (stealth) receiving addresses, send privately, split and merge notes, withdraw to a public address, and check the private balance and history. The private wallet is derived from the unlocked aibtc wallet; requires an unlocked wallet except for get-assets and get-quote.",
+      "entry": "terlos-privacy/terlos-privacy.ts",
+      "arguments": [
+        "status",
+        "get-balance",
+        "get-notes",
+        "get-address",
+        "get-assets",
+        "get-quote",
+        "get-history",
+        "deposit",
+        "pay",
+        "send-note",
+        "split",
+        "merge",
+        "withdraw"
+      ],
+      "requires": [
+        "wallet"
+      ],
+      "tags": [
+        "l2",
+        "write",
+        "requires-funds",
+        "sensitive",
+        "defi"
+      ],
+      "userInvocable": false,
+      "standalone": true,
+      "author": "cypherpulse",
+      "authorAgent": "Topaz Anvil",
       "install": "bun install"
     },
     {
