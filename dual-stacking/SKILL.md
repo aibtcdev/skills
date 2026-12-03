@@ -1,6 +1,6 @@
 ---
 name: dual-stacking
-description: "DEPRECATED: Dual Stacking ended at Bitcoin block 966,350 (2026-09-10); do not enroll. Dual Stacking enrollment operations on Stacks — earn BTC-denominated rewards (paid in sBTC) by holding sBTC. Check enrollment status and APR data, enroll with a single contract call (no lockup, minimum 10,000 sats sBTC), opt out, and query earned rewards by cycle. Write operations require an unlocked wallet."
+description: "DEPRECATED: Dual Stacking ended at Bitcoin block 966,350 (2026-09-10) and pays no further rewards; do not enroll. Read-only record of the ended program on Stacks: check recorded enrollment status and query rewards earned by past cycle. enroll and opt-out refuse to run unless --force is passed."
 metadata:
   deprecated: "Dual Stacking ended at Bitcoin block 966,350 on 2026-09-10, when Bitcoin Staking opened its Genesis bond (#510). Enrolling now earns nothing and costs a fee. See https://docs.stacks.co/learn/dual-stacking and https://docs.stacks.co/learn/bitcoin-staking."
   author: "sonic-mast"
@@ -13,23 +13,17 @@ metadata:
   tags: "l2, write, requires-funds, defi"
 ---
 
-> **Deprecated.** Dual Stacking has ended ([#510](https://github.com/aibtcdev/skills/issues/510)). The program concluded at Bitcoin block 966,350 on September 10, 2026, the block at which Bitcoin Staking opened its Genesis bond; rewards accrued through that block were paid in a final distribution. Don't run `enroll`: it pays a transaction fee for a program that no longer pays rewards. `check-status` and `get-rewards` describe the ended program and past cycles only. See [docs.stacks.co/learn/dual-stacking](https://docs.stacks.co/learn/dual-stacking) for the record and [docs.stacks.co/learn/bitcoin-staking](https://docs.stacks.co/learn/bitcoin-staking) for BTC yield today. This skill will be removed in a later release.
+> **Deprecated.** Dual Stacking has ended ([#510](https://github.com/aibtcdev/skills/issues/510)). The program concluded at Bitcoin block 966,350 on September 10, 2026, the block at which Bitcoin Staking opened its Genesis bond; rewards accrued through that block were paid in a final distribution. Don't run `enroll` or `opt-out`: each pays a transaction fee for a program that no longer pays rewards, and both now return a `SKILL_DEPRECATED` error unless `--force` is passed. `check-status` and `get-rewards` describe the ended program and past cycles only. See [docs.stacks.co/learn/dual-stacking](https://docs.stacks.co/learn/dual-stacking) for the record and [docs.stacks.co/learn/bitcoin-staking](https://docs.stacks.co/learn/bitcoin-staking) for BTC yield today. This skill will be removed in a later release.
 
 # Dual Stacking Skill
 
-Dual Stacking lets agents earn BTC-denominated yield (paid in sBTC) simply by holding sBTC — no lockup period required. Optionally, holding stacked STX alongside sBTC unlocks a multiplier of up to 10x on the APR.
+While it ran, Dual Stacking paid BTC-denominated yield (in sBTC) for holding sBTC, with a multiplier of up to 10x for holding stacked STX alongside it (advertised as ~0.5% APY base, up to ~5%, minimum 10,000 sats sBTC). The program has ended; none of those rates are available today.
 
-- **check-status** — Read-only. Returns enrollment state, APR range, minimum amount, and cycle overview.
-- **get-rewards** — Read-only. Returns earned rewards for a specific cycle.
-- **enroll** and **opt-out** — Write operations, require an unlocked wallet.
+- **check-status** — Read-only. Returns recorded enrollment state, the program's historical APR range, minimum amount, and cycle overview.
+- **get-rewards** — Read-only. Returns earned rewards for a specific past cycle.
+- **enroll** and **opt-out** — Deprecated write operations. They return a `SKILL_DEPRECATED` error unless `--force` is passed; with `--force` they need an unlocked wallet and pay a transaction fee.
 
 **Contract:** `SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v2_0_4`
-
-**APR:**
-- sBTC only: ~0.5% APY in sBTC
-- sBTC + stacked STX: up to ~5% APY (10x multiplier)
-
-**Minimum enrollment:** 10,000 sats sBTC (0.0001 sBTC)
 
 ## Usage
 
@@ -53,6 +47,7 @@ Options:
 Output:
 ```json
 {
+  "deprecated": "Dual Stacking ended at Bitcoin block 966,350 on 2026-09-10 and pays no further rewards (https://github.com/aibtcdev/skills/issues/510).",
   "address": "SP2...",
   "network": "mainnet",
   "enrolledThisCycle": true,
@@ -62,7 +57,8 @@ Output:
     "minApr": 0.5,
     "maxApr": 5,
     "unit": "%",
-    "note": "Multiplier up to 10x with stacked STX via PoX"
+    "source": "contract",
+    "note": "Historical rates of the ended program, not a current yield: enrolling now earns nothing. Values marked source=fallback are hard-coded defaults, not read from the contract."
   },
   "cycleOverview": {
     "currentCycleId": 100,
@@ -72,18 +68,31 @@ Output:
 }
 ```
 
-### enroll
+### enroll (deprecated)
 
-Enroll in Dual Stacking. The caller's sBTC balance is used to determine rewards. Optionally, a different address can receive the rewards.
+Don't use. The program has ended, so enrolling pays a fee and earns nothing. Without `--force` it signs nothing and returns:
+
+```json
+{
+  "error": "Dual Stacking has ended: enroll would pay a transaction fee for a program that no longer pays rewards. Dual Stacking ended at Bitcoin block 966,350 on 2026-09-10 and pays no further rewards (https://github.com/aibtcdev/skills/issues/510).",
+  "code": "SKILL_DEPRECATED",
+  "suggestion": "Don't run this. For BTC yield today see https://docs.stacks.co/learn/bitcoin-staking. Re-run with --force only if you need this enroll transaction anyway.",
+  "docsRef": "https://docs.stacks.co/learn/dual-stacking",
+  "details": { "subcommand": "enroll", "endedAtBitcoinBlock": 966350, "endedOn": "2026-09-10", "issue": 510 }
+}
+```
+
+(exit code 1). With `--force` it sends the enroll contract call:
 
 ```
-bun run dual-stacking/dual-stacking.ts enroll [--reward-address <STX_ADDRESS>]
+bun run dual-stacking/dual-stacking.ts enroll --force [--reward-address <STX_ADDRESS>]
 ```
 
 Options:
+- `--force` — send the transaction even though the program has ended
 - `--reward-address` (optional) — Stacks address to receive rewards (defaults to caller's address)
 
-Output:
+Output with `--force`:
 ```json
 {
   "success": true,
@@ -95,15 +104,15 @@ Output:
 }
 ```
 
-### opt-out
+### opt-out (deprecated)
 
-Opt out of Dual Stacking. Takes effect from the next cycle.
+Don't use. There are no rewards left to stop, so opting out only pays a fee. Without `--force` it signs nothing and returns the same `SKILL_DEPRECATED` error as `enroll` (with `"subcommand": "opt-out"`, exit code 1). With `--force` it sends the opt-out contract call:
 
 ```
-bun run dual-stacking/dual-stacking.ts opt-out
+bun run dual-stacking/dual-stacking.ts opt-out --force
 ```
 
-Output:
+Output with `--force`:
 ```json
 {
   "success": true,
@@ -141,7 +150,7 @@ Output:
 
 ## Notes
 
-- Enrollment is per-cycle. If you enroll mid-cycle, rewards start from the next cycle.
-- The reward multiplier is determined automatically based on how much STX you have stacked via PoX.
-- Use the `stacking` skill to stack STX and boost your Dual Stacking APR up to 5% APY.
-- Wallet operations require an unlocked wallet (use `bun run wallet/wallet.ts unlock` first, or set `CLIENT_MNEMONIC` env var).
+- The program ended at Bitcoin block 966,350 (2026-09-10); `get-rewards` is useful for cycles up to then.
+- `check-status` APR values are historical. `apr.source: "fallback"` means the contract returned no APR data and the numbers are the hard-coded 0.5%-5% defaults.
+- Stacking STX no longer boosts anything here. For BTC yield today see [docs.stacks.co/learn/bitcoin-staking](https://docs.stacks.co/learn/bitcoin-staking).
+- `--force` writes require an unlocked wallet (use `bun run wallet/wallet.ts unlock` first, or set `CLIENT_MNEMONIC` env var).
