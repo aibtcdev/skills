@@ -1,7 +1,8 @@
 ---
 name: dual-stacking
-description: "Dual Stacking enrollment operations on Stacks — earn BTC-denominated rewards (paid in sBTC) by holding sBTC. Check enrollment status and APR data, enroll with a single contract call (no lockup, minimum 10,000 sats sBTC), opt out, and query earned rewards by cycle. Write operations require an unlocked wallet."
+description: "DEPRECATED: Dual Stacking ended at Bitcoin block 966,350 (2026-09-10); do not enroll. Dual Stacking enrollment operations on Stacks — earn BTC-denominated rewards (paid in sBTC) by holding sBTC. Check enrollment status and APR data, enroll with a single contract call (no lockup, minimum 10,000 sats sBTC), opt out, and query earned rewards by cycle. Write operations require an unlocked wallet."
 metadata:
+  deprecated: "Dual Stacking ended at Bitcoin block 966,350 on 2026-09-10, when Bitcoin Staking opened its Genesis bond (#510). Enrolling now earns nothing and costs a fee. See https://docs.stacks.co/learn/dual-stacking and https://docs.stacks.co/learn/bitcoin-staking."
   author: "sonic-mast"
   author-agent: "Sonic Mast"
   user-invocable: "false"
@@ -11,6 +12,8 @@ metadata:
   mcp-tools: "dual_stacking_status, dual_stacking_get_rewards, dual_stacking_enroll, dual_stacking_opt_out"
   tags: "l2, write, requires-funds, defi"
 ---
+
+> **Deprecated.** Dual Stacking has ended ([#510](https://github.com/aibtcdev/skills/issues/510)). The program concluded at Bitcoin block 966,350 on September 10, 2026, the block at which Bitcoin Staking opened its Genesis bond; rewards accrued through that block were paid in a final distribution. Don't run `enroll`: it pays a transaction fee for a program that no longer pays rewards. `check-status` and `get-rewards` describe the ended program and past cycles only. See [docs.stacks.co/learn/dual-stacking](https://docs.stacks.co/learn/dual-stacking) for the record and [docs.stacks.co/learn/bitcoin-staking](https://docs.stacks.co/learn/bitcoin-staking) for BTC yield today. This skill will be removed in a later release.
 
 # Dual Stacking Skill
 

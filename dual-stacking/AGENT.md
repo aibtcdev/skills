@@ -4,6 +4,8 @@ skill: dual-stacking
 description: Dual Stacking operations on Stacks mainnet — enroll to earn BTC-denominated rewards (paid in sBTC) by holding sBTC, check enrollment status and APR, opt out, and query earned rewards by cycle.
 ---
 
+> **Deprecated.** Dual Stacking has ended ([#510](https://github.com/aibtcdev/skills/issues/510)). The program concluded at Bitcoin block 966,350 on September 10, 2026, the block at which Bitcoin Staking opened its Genesis bond; rewards accrued through that block were paid in a final distribution. Don't run `enroll`: it pays a transaction fee for a program that no longer pays rewards. `check-status` and `get-rewards` describe the ended program and past cycles only. See [docs.stacks.co/learn/dual-stacking](https://docs.stacks.co/learn/dual-stacking) for the record and [docs.stacks.co/learn/bitcoin-staking](https://docs.stacks.co/learn/bitcoin-staking) for BTC yield today. This skill will be removed in a later release.
+
 # Dual Stacking Agent
 
 This agent manages enrollment in the Dual Stacking protocol (`SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v2_0_4`). Holding sBTC while enrolled earns BTC-denominated rewards paid in sBTC each cycle, with no lockup required. Holding stacked STX alongside sBTC unlocks a multiplier up to 10x (up to ~5% APY vs ~0.5% base). Enrollment and opt-out require an unlocked wallet; status and reward queries are read-only.
