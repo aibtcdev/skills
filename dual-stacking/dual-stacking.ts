@@ -1,8 +1,11 @@
 #!/usr/bin/env bun
 /**
  * Dual Stacking skill CLI
- * Earn BTC-denominated rewards (paid in sBTC) by holding sBTC via Dual Stacking.
- * Single contract call. No lockup. Minimum 10,000 sats sBTC.
+ *
+ * DEPRECATED (#510): the Dual Stacking program ended at Bitcoin block 966,350
+ * (2026-09-10) and pays no further rewards. `check-status` and `get-rewards`
+ * still read the contract; `enroll` and `opt-out` refuse to sign a transaction
+ * unless --force is passed.
  *
  * Contract: SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v2_0_4
  *
@@ -24,6 +27,7 @@ import { getHiroApi } from "@aibtc/skills/src/lib/services/hiro-api.js";
 import { getAccount, getWalletAddress } from "@aibtc/skills/src/lib/services/x402.service.js";
 import { callContract } from "@aibtc/skills/src/lib/transactions/builder.js";
 import { printJson, handleError } from "@aibtc/skills/src/lib/utils/cli.js";
+import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -40,6 +44,32 @@ const APR_DIVISOR = 1_000_000;
 
 /** Divisor for sBTC amounts (1 sBTC = 1e8 sats) */
 const SBTC_DECIMALS = 1e8;
+
+/** Why this skill is deprecated (#510); also returned by check-status */
+const DEPRECATION_NOTICE =
+  "Dual Stacking ended at Bitcoin block 966,350 on 2026-09-10 and pays no further rewards (https://github.com/aibtcdev/skills/issues/510).";
+
+// ---------------------------------------------------------------------------
+// Deprecation guard
+// ---------------------------------------------------------------------------
+
+/**
+ * Refuse a fee-paying write to the ended program unless --force was passed.
+ * Runs before the wallet is touched, so nothing is signed or broadcast.
+ */
+function refuseUnlessForced(subcommand: "enroll" | "opt-out", force?: boolean): void {
+  if (force) return;
+  handleError(
+    new AibtcError(
+      `Dual Stacking has ended: ${subcommand} would pay a transaction fee for a program that no longer pays rewards. ${DEPRECATION_NOTICE}`,
+      "SKILL_DEPRECATED",
+      { subcommand, endedAtBitcoinBlock: 966350, endedOn: "2026-09-10", issue: 510 },
+      "Don't run this. For BTC yield today see https://docs.stacks.co/learn/bitcoin-staking. " +
+        `Re-run with --force only if you need this ${subcommand} transaction anyway.`,
+      "https://docs.stacks.co/learn/dual-stacking"
+    )
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -88,7 +118,9 @@ const program = new Command();
 program
   .name("dual-stacking")
   .description(
-    "Dual Stacking operations: check enrollment status, enroll to earn sBTC rewards, opt out, and query earned rewards by cycle"
+    "DEPRECATED: Dual Stacking ended at Bitcoin block 966,350 (2026-09-10) and pays no further rewards (#510). " +
+      "Read-only: check enrollment status and query rewards earned in past cycles. " +
+      "enroll and opt-out refuse to run unless --force is passed."
   )
   .version("0.1.0");
 
@@ -120,9 +152,12 @@ program
         ]);
 
       // Parse APR data — contract returns {min-apr: uint, max-apr: uint}
+      // (falls back to the 0.5%-5% the program advertised when the contract gives nothing)
       const aprJson = aprData as { value: { "min-apr": { value: string }; "max-apr": { value: string } } };
-      const minAprRaw = parseInt(aprJson?.value?.["min-apr"]?.value ?? "500000", 10);
-      const maxAprRaw = parseInt(aprJson?.value?.["max-apr"]?.value ?? "5000000", 10);
+      const minAprFromContract = aprJson?.value?.["min-apr"]?.value;
+      const maxAprFromContract = aprJson?.value?.["max-apr"]?.value;
+      const minAprRaw = parseInt(minAprFromContract ?? "500000", 10);
+      const maxAprRaw = parseInt(maxAprFromContract ?? "5000000", 10);
 
       // Parse minimum enrollment — contract returns uint (sats * 1e8)
       const minAmountJson = minAmount as { value: string };
@@ -137,6 +172,7 @@ program
       };
 
       printJson({
+        deprecated: DEPRECATION_NOTICE,
         address,
         network: NETWORK,
         enrolledThisCycle: (enrolledThisCycle as { value: boolean })?.value ?? false,
@@ -146,7 +182,10 @@ program
           minApr: minAprRaw / APR_DIVISOR,
           maxApr: maxAprRaw / APR_DIVISOR,
           unit: "%",
-          note: "Multiplier up to 10x with stacked STX via PoX",
+          source: minAprFromContract && maxAprFromContract ? "contract" : "fallback",
+          note:
+            "Historical rates of the ended program, not a current yield: enrolling now earns nothing. " +
+            "Values marked source=fallback are hard-coded defaults, not read from the contract.",
         },
         cycleOverview: parsedOverview,
       });
@@ -162,15 +201,17 @@ program
 program
   .command("enroll")
   .description(
-    "Enroll in Dual Stacking to earn sBTC rewards on your sBTC balance. " +
-      "Optionally specify a different address to receive rewards. " +
+    "DEPRECATED: refuses to run unless --force is passed. The program has ended, so enrolling pays a fee and earns nothing. " +
+      "With --force, sends the enroll contract call (optionally directing rewards to another address). " +
       "Requires an unlocked wallet."
   )
   .option(
     "--reward-address <address>",
     "Stacks address to receive rewards (defaults to caller's address)"
   )
-  .action(async (opts: { rewardAddress?: string }) => {
+  .option("--force", "Send the transaction even though the program has ended (#510)")
+  .action(async (opts: { rewardAddress?: string; force?: boolean }) => {
+    refuseUnlessForced("enroll", opts.force);
     try {
       const account = await getAccount();
 
@@ -207,10 +248,12 @@ program
 program
   .command("opt-out")
   .description(
-    "Opt out of Dual Stacking. Takes effect from the next cycle. " +
-      "Requires an unlocked wallet."
+    "DEPRECATED: refuses to run unless --force is passed. The program has ended, so opting out pays a fee and there are no rewards left to stop. " +
+      "With --force, sends the opt-out contract call. Requires an unlocked wallet."
   )
-  .action(async () => {
+  .option("--force", "Send the transaction even though the program has ended (#510)")
+  .action(async (opts: { force?: boolean }) => {
+    refuseUnlessForced("opt-out", opts.force);
     try {
       const account = await getAccount();
 
