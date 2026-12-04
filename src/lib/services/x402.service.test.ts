@@ -125,29 +125,34 @@ describe("createApiClient canonical payment flow", () => {
     recipientAddress = account.address;
     stacksApi = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname === `/extended/v1/address/${account.address}/balances`) {
-        res.statusCode = 200;
-        res.setHeader("content-type", "application/json");
-        res.end(
-          JSON.stringify({
-            stx: { balance: "1000000", total_sent: "0", total_received: "1000000", locked: "0", lock_height: 0 },
-            fungible_tokens: {},
-            non_fungible_tokens: {},
-          })
-        );
-        return;
-      }
-      // Sender nonce, on whichever route this @stacks/transactions version reads
-      // (7.6.x: v1 possible_next_nonce, 7.7+: v3 next_nonce, fallback: /v2/accounts).
-      const nonceRoutes: Record<string, unknown> = {
-        [`/extended/v1/address/${account.address}/nonces`]: { possible_next_nonce: 0 },
-        [`/extended/v3/principals/${account.address}/nonces`]: { next_nonce: 0 },
+      // Balances and the sender nonce, on the v3 routes. Like Hiro after the
+      // v1 address routes were retired, the fake does not serve them:
+      // @stacks/transactions 7.7+ reads the v3 nonce, 7.6.x tries v1, gets a
+      // 404 here and falls back to /v2/accounts.
+      const routes: Record<string, unknown> = {
+        [`/extended/v3/principals/${account.address}/balances/stx`]: {
+          balance: "1000000",
+          available: "1000000",
+          locked: null,
+          mempool: null,
+        },
+        [`/extended/v3/principals/${account.address}/balances/ft`]: {
+          total: 0,
+          limit: 50,
+          cursor: { next: null, previous: null, current: null },
+          results: [],
+        },
+        [`/extended/v3/principals/${account.address}/nonces`]: {
+          next_nonce: 0,
+          last_confirmed_nonce: null,
+          mempool: { last_nonce: null, pending_nonces: [], missing_nonces: [] },
+        },
         [`/v2/accounts/${account.address}`]: { nonce: 0, balance: "0x0", locked: "0x0" },
       };
-      if (url.pathname in nonceRoutes) {
+      if (url.pathname in routes) {
         res.statusCode = 200;
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify(nonceRoutes[url.pathname]));
+        res.end(JSON.stringify(routes[url.pathname]));
         return;
       }
       res.statusCode = 404;

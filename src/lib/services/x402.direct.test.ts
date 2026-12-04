@@ -51,7 +51,7 @@ interface FakeOptions {
   txStatus?: string;
   /** Per-txid answer for /extended/v1/tx/{txid}: a tx_status string, or an HTTP error status. Falls back to `txStatus`. */
   txLookup?: Record<string, string | number>;
-  /** Overrides for /extended/v1/address/{sender}/nonces, read on every request. */
+  /** Overrides for /extended/v3/principals/{sender}/nonces (in the client's field names), read on every request. */
   nonceInfo?: Partial<{
     last_executed_tx_nonce: number | null;
     possible_next_nonce: number;
@@ -59,7 +59,7 @@ interface FakeOptions {
   }>;
   /** One-shot overrides consumed in order by successive nonce reads, before `nonceInfo`. */
   nonceInfoQueue?: Array<Partial<{ last_executed_tx_nonce: number | null; possible_next_nonce: number }>>;
-  /** Confirmed history served at /extended/v1/address/{sender}/transactions. */
+  /** Confirmed history, full v1 transactions: summarized at /extended/v3/principals/{sender}/transactions, in full at /extended/v1/tx/{txid}. */
   addressTxs?: unknown[];
   /** Pending transactions served at /extended/v1/tx/mempool. */
   mempoolTxs?: unknown[];
@@ -72,6 +72,43 @@ interface FakeOptions {
     | { kind: "ok"; body?: unknown }
     | { kind: "http"; status: number; body: unknown }
     | { kind: "hang"; ms: number };
+}
+
+/** A full transaction as /extended/v1/tx/{txid} returns it (the fields these tests set). */
+interface V1Tx {
+  tx_id: string;
+  tx_status: string;
+  tx_type: string;
+  nonce: number;
+  sender_address: string;
+  token_transfer?: { recipient_address: string; amount: string };
+  contract_call?: { contract_id: string; function_name: string; function_args?: unknown[] };
+}
+
+/** The same transaction as one item of GET /extended/v3/principals/{principal}/transactions. */
+function toV3PrincipalTx(tx: V1Tx) {
+  return {
+    transaction: {
+      tx_id: tx.tx_id,
+      sender: { address: tx.sender_address, nonce: tx.nonce },
+      sponsor: null,
+      fee_rate: "1000",
+      block: { height: 100, hash: "0x01", index_hash: "0x02", time: 1, time_iso: "1970-01-01T00:00:01.000Z", tx_index: 0 },
+      bitcoin_block: { height: 10, time: 1, time_iso: "1970-01-01T00:00:01.000Z" },
+      status: tx.tx_status,
+      event_count: 1,
+      type: tx.tx_type,
+      ...(tx.token_transfer
+        ? { token_transfer: { recipient: tx.token_transfer.recipient_address, amount: tx.token_transfer.amount } }
+        : {}),
+      ...(tx.contract_call
+        ? { contract_call: { contract_id: tx.contract_call.contract_id, function_name: tx.contract_call.function_name } }
+        : {}),
+    },
+    involvement: "sender",
+    balance_changes: { stx: { sent: "0", received: "0", net: "0" } },
+    affected_balances: { stx: true, ft: false, nft: false },
+  };
 }
 
 interface Fake {
@@ -119,46 +156,73 @@ async function startFake(sender: string, opts: FakeOptions = {}): Promise<Fake> 
         smart_contract: tier(fees.contract_call),
       });
     }
-    if (url.pathname === `/extended/v1/address/${sender}/nonces`) {
-      hiroHits.push(url.pathname);
-      if (opts.nonce === -1) return json(500, { error: "nonces unavailable" });
-      return json(200, {
-        last_mempool_tx_nonce: null,
-        last_executed_tx_nonce: (opts.nonce ?? 7) - 1,
-        possible_next_nonce: opts.nonce ?? 7,
-        detected_missing_nonces: [],
-        detected_mempool_nonces: [],
-        ...(opts.nonceInfo ?? {}),
-        ...(opts.nonceInfoQueue?.shift() ?? {}),
-      });
-    }
-    // Sponsored builds let @stacks/transactions look up the sender nonce (via getStacksClient).
-    // 7.6.x reads /extended/v1/.../nonces (above), 7.7+ reads v3; /v2/accounts is its fallback.
+    // Nonces, in the v3 shape. The fake serves none of the retired v1 address
+    // routes, like Hiro after their retirement. Sponsored builds also let
+    // @stacks/transactions look up the sender nonce (via getStacksClient):
+    // 7.7+ reads this route; 7.6.x tries the retired v1 route, gets a 404 here
+    // and falls back to /v2/accounts.
     if (url.pathname === `/extended/v3/principals/${sender}/nonces`) {
       hiroHits.push(url.pathname);
-      return json(200, { next_nonce: opts.nonce ?? 7 });
+      if (opts.nonce === -1) return json(500, { error: "nonces unavailable" });
+      const info = {
+        last_executed_tx_nonce: (opts.nonce ?? 7) - 1 as number | null,
+        possible_next_nonce: opts.nonce ?? 7,
+        detected_mempool_nonces: [] as number[],
+        ...(opts.nonceInfo ?? {}),
+        ...(opts.nonceInfoQueue?.shift() ?? {}),
+      };
+      return json(200, {
+        next_nonce: info.possible_next_nonce,
+        last_confirmed_nonce: info.last_executed_tx_nonce,
+        mempool: {
+          last_nonce: info.detected_mempool_nonces.length > 0 ? Math.max(...info.detected_mempool_nonces) : null,
+          pending_nonces: info.detected_mempool_nonces,
+          missing_nonces: [],
+        },
+      });
     }
     if (url.pathname === `/v2/accounts/${sender}`) {
       hiroHits.push(url.pathname);
       return json(200, { nonce: opts.nonce ?? 7, balance: "0x0", locked: "0x0" });
     }
-    if (url.pathname === `/extended/v1/address/${sender}/balances`) {
+    if (url.pathname === `/extended/v3/principals/${sender}/balances/stx`) {
+      hiroHits.push(url.pathname);
+      if (balances === "error") return json(500, { error: "balances unavailable" });
+      const locked = balances.locked ?? "0";
+      return json(200, {
+        balance: balances.stx,
+        available: (BigInt(balances.stx) - BigInt(locked)).toString(),
+        locked:
+          locked === "0"
+            ? null
+            : { amount: locked, lock_tx_id: "0x00", stacks_lock_height: 1, burn_lock_height: 1, burn_unlock_height: 2, pox_version: 4 },
+        mempool: null,
+      });
+    }
+    if (url.pathname === `/extended/v3/principals/${sender}/balances/ft`) {
       hiroHits.push(url.pathname);
       if (balances === "error") return json(500, { error: "balances unavailable" });
       return json(200, {
-        stx: { balance: balances.stx, total_sent: "0", total_received: balances.stx, locked: balances.locked ?? "0", lock_height: 0 },
-        fungible_tokens: {
-          [`${SBTC}::sbtc-token`]: { balance: balances.sbtc, total_sent: "0", total_received: balances.sbtc },
-        },
-        non_fungible_tokens: {},
+        total: 1,
+        limit: Number(url.searchParams.get("limit") ?? 20),
+        cursor: { next: null, previous: null, current: null },
+        results: [{ asset_identifier: `${SBTC}::sbtc-token`, balance: balances.sbtc }],
       });
     }
-    if (url.pathname === `/extended/v1/address/${sender}/transactions`) {
+    // History in the v3 shape: a summary per transaction (no function args);
+    // the full transaction is served below at /extended/v1/tx/{txid}.
+    if (url.pathname === `/extended/v3/principals/${sender}/transactions`) {
       hiroHits.push(url.pathname);
-      const all = opts.addressTxs ?? [];
-      const limit = Number(url.searchParams.get("limit") ?? 50);
-      const offset = Number(url.searchParams.get("offset") ?? 0);
-      return json(200, { limit, offset, total: all.length, results: all.slice(offset, offset + limit) });
+      const all = (opts.addressTxs ?? []) as V1Tx[];
+      const limit = Number(url.searchParams.get("limit") ?? 20);
+      const start = Number(url.searchParams.get("cursor") ?? 0);
+      const end = start + limit;
+      return json(200, {
+        total: all.length,
+        limit,
+        cursor: { next: end < all.length ? String(end) : null, previous: null, current: String(start) },
+        results: all.slice(start, end).map(toV3PrincipalTx),
+      });
     }
     if (url.pathname === "/extended/v1/tx/mempool") {
       hiroHits.push(url.pathname);
@@ -168,6 +232,10 @@ async function startFake(sender: string, opts: FakeOptions = {}): Promise<Fake> 
     if (url.pathname.startsWith("/extended/v1/tx/")) {
       hiroHits.push(url.pathname);
       const id = url.pathname.split("/").pop() ?? "";
+      const known = ((opts.addressTxs ?? []) as V1Tx[]).find(
+        (tx) => tx.tx_id.replace(/^0x/, "") === id.replace(/^0x/, "")
+      );
+      if (known && opts.txLookup?.[id.replace(/^0x/, "")] === undefined) return json(200, known);
       const answer = opts.txLookup?.[id.replace(/^0x/, "")] ?? opts.txStatus ?? "success";
       if (typeof answer === "number") return json(answer, { error: `lookup failed for ${id}` });
       return json(200, { tx_id: id, tx_status: answer });
@@ -562,13 +630,17 @@ describe("createApiClient payment modes", () => {
     });
     // The sponsored path reads only the wallet balance and the sender nonce, both from
     // the configured Stacks API (the nonce used to go to public Hiro regardless). Which
-    // nonce route depends on the @stacks/transactions version.
-    expect(f.hiroHits[0]).toBe(`/extended/v1/address/${sender}/balances`);
-    expect(f.hiroHits.slice(1)).toHaveLength(1);
+    // nonce route depends on the @stacks/transactions version (7.7+: v3; 7.6.x: the
+    // retired v1 route, which this fake does not serve, then /v2/accounts).
+    expect(f.hiroHits.slice(0, 2).sort()).toEqual([
+      `/extended/v3/principals/${sender}/balances/ft`,
+      `/extended/v3/principals/${sender}/balances/stx`,
+    ]);
+    expect(f.hiroHits.slice(2)).toHaveLength(1);
     expect([
-      `/extended/v1/address/${sender}/nonces`,
       `/extended/v3/principals/${sender}/nonces`,
-    ]).toContain(f.hiroHits[1]);
+      `/v2/accounts/${sender}`,
+    ]).toContain(f.hiroHits[2]);
   });
 
   test("sponsored mode refuses before signing when the wallet lacks the sBTC price", async () => {

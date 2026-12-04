@@ -121,9 +121,10 @@ interface UserBinsResponse {
   [key: string]: unknown;
 }
 
+/** GET /extended/v3/principals/{principal}/balances/stx (`locked` is null when nothing is locked). */
 interface HiroStxResponse {
   balance: string;
-  locked: string;
+  locked: { amount: string } | null;
 }
 
 interface HiroMempoolResponse {
@@ -432,9 +433,9 @@ async function getUserBins(wallet: string, poolId: string): Promise<Array<{ binI
 }
 
 async function getStxAvailable(wallet: string): Promise<bigint> {
-  const response = await fetchJson<HiroStxResponse>(`${HIRO_API}/extended/v1/address/${wallet}/stx`);
+  const response = await fetchJson<HiroStxResponse>(`${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`);
   const balance = asBigInt(response.balance, "stx balance");
-  const locked = asBigInt(response.locked, "locked stx balance");
+  const locked = asBigInt(response.locked?.amount ?? "0", "locked stx balance");
   return balance > locked ? balance - locked : 0n;
 }
 

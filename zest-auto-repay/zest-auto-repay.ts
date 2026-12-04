@@ -379,13 +379,24 @@ async function preflight(): Promise<{
 
   if (wallet) {
     try {
-      const balRes = await fetch(
-        `https://api.hiro.so/extended/v1/address/${wallet}/balances`,
-        { signal: AbortSignal.timeout(FETCH_TIMEOUT) }
-      );
-      const bal = await balRes.json();
-      stxBalance = parseInt(bal.stx?.balance || "0", 10);
-      const ft: Record<string, { balance: string }> = bal.fungible_tokens || {};
+      // v3 principal routes: STX, then every FT page (50 max per page,
+      // follow cursor.next to the last one).
+      const base = `https://api.hiro.so/extended/v3/principals/${wallet}`;
+      const stxRes = await fetch(`${base}/balances/stx`, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+      const stx = await stxRes.json();
+      stxBalance = parseInt(stx?.balance || "0", 10);
+      const ft: Record<string, { balance: string }> = {};
+      let cursor: string | null = null;
+      for (let page = 0; page < 100; page++) {
+        const query: string = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : "limit=50";
+        const ftRes = await fetch(`${base}/balances/ft?${query}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+        const ftPage: { results?: Array<{ asset_identifier: string; balance: string }>; cursor?: { next: string | null } | null } =
+          await ftRes.json();
+        for (const entry of ftPage.results ?? []) ft[entry.asset_identifier] = { balance: entry.balance };
+        const next: string | null = ftPage.cursor?.next ?? null;
+        if (!next || next === cursor || (ftPage.results ?? []).length === 0) break;
+        cursor = next;
+      }
 
       // Map each Zest asset to its wallet balance for per-asset reserve checks
       for (const [symbol, cfg] of Object.entries(ZEST_CONTRACTS)) {

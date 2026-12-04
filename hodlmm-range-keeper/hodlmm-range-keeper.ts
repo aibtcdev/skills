@@ -166,7 +166,7 @@ async function fetchUserPositions(poolId: string, address: string): Promise<BinD
 }
 
 async function fetchStxBalance(address: string): Promise<number> {
-  const data = await fetchJson(`${HIRO_API}/extended/v1/address/${address}/stx`);
+  const data = await fetchJson(`${HIRO_API}/extended/v3/principals/${address}/balances/stx`);
   return data ? parseInt(data.balance || "0") / 1e6 : 0;
 }
 

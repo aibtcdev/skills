@@ -527,8 +527,26 @@ async function getUserBins(wallet: string, poolId: string): Promise<Array<{ binI
     .sort((a, b) => a.binId - b.binId);
 }
 
+/**
+ * STX and every FT balance in the v1 /balances shape, read from the v3
+ * principal routes. v3 pages FT balances (50 max), so follow cursor.next to
+ * the last page.
+ */
 async function getBalances(wallet: string): Promise<HiroBalancesResponse> {
-  return fetchJson<HiroBalancesResponse>(`${HIRO_API}/extended/v1/address/${wallet}/balances`);
+  const base = `${HIRO_API}/extended/v3/principals/${wallet}`;
+  const stx = await fetchJson<{ balance: string; locked: { amount: string } | null }>(`${base}/balances/stx`);
+  const fungible_tokens: Record<string, { balance: string }> = {};
+  let cursor: string | null = null;
+  for (let page = 0; page < 100; page++) {
+    const query: string = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : "limit=50";
+    const ft: { results?: Array<{ asset_identifier: string; balance: string }>; cursor?: { next: string | null } | null } =
+      await fetchJson(`${base}/balances/ft?${query}`);
+    for (const entry of ft.results ?? []) fungible_tokens[entry.asset_identifier] = { balance: entry.balance };
+    const next: string | null = ft.cursor?.next ?? null;
+    if (!next || next === cursor || (ft.results ?? []).length === 0) break;
+    cursor = next;
+  }
+  return { stx: { balance: stx.balance, locked: stx.locked?.amount ?? "0" }, fungible_tokens };
 }
 
 // 2026-07-15 field audit F-7: the pool's tag-pool-token-id burns AND re-mints the

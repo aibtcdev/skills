@@ -60,13 +60,16 @@ interface WalletMetadata {
   network?: string;
 }
 
+/** GET /extended/v3/principals/{principal}/balances/stx (`locked` is null when nothing is locked). */
 interface HiroStxResponse {
   balance: string;
-  locked: string;
+  locked: { amount: string } | null;
 }
 
-interface HiroBalancesResponse {
-  fungible_tokens?: Record<string, { balance: string }>;
+/** GET /extended/v3/principals/{principal}/balances/ft/{asset_identifier} */
+interface HiroFtBalanceResponse {
+  asset_identifier?: string;
+  balance?: string;
 }
 
 interface QuotePool {
@@ -348,16 +351,18 @@ async function resolveWallet(walletId?: string): Promise<WalletMetadata> {
 }
 
 async function getStxBalance(address: string): Promise<bigint> {
-  const data = await fetchJson<HiroStxResponse>(`${HIRO_API}/extended/v1/address/${address}/stx`);
+  const data = await fetchJson<HiroStxResponse>(`${HIRO_API}/extended/v3/principals/${address}/balances/stx`);
   const balance = toBigInt(data.balance);
-  const locked = toBigInt(data.locked);
+  const locked = toBigInt(data.locked?.amount ?? "0");
   return balance > locked ? balance - locked : 0n;
 }
 
 async function getSbtcBalance(address: string): Promise<bigint> {
-  const data = await fetchJson<HiroBalancesResponse>(`${HIRO_API}/extended/v1/address/${address}/balances`);
-  const key = Object.keys(data.fungible_tokens || {}).find((entry) => entry.startsWith(SBTC_CONTRACT));
-  return toBigInt(key ? data.fungible_tokens?.[key]?.balance : "0");
+  // sBTC's only FT is sbtc-token; the single-FT v3 route answers "0" when it isn't held.
+  const data = await fetchJson<HiroFtBalanceResponse>(
+    `${HIRO_API}/extended/v3/principals/${address}/balances/ft/${SBTC_CONTRACT}::sbtc-token`
+  );
+  return toBigInt(data?.balance ?? "0");
 }
 
 async function readState(walletId: string): Promise<MaximizerState> {
@@ -387,7 +392,7 @@ async function checkCooldown(walletId: string, cooldownHours: number): Promise<C
 }
 
 async function getMempoolDepth(address: string): Promise<number> {
-  const data = await fetchJson<MempoolResponse>(`${HIRO_API}/extended/v1/address/${address}/mempool?limit=1`);
+  const data = await fetchJson<MempoolResponse>(`${HIRO_API}/extended/v3/principals/${address}/mempool/transactions?limit=1`);
   return Number(data.total || data.results?.length || 0);
 }
 

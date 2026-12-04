@@ -79,6 +79,34 @@ interface HiroTx {
   };
 }
 
+/** One item of GET /extended/v3/principals/{principal}/transactions (the fields read here). */
+interface HiroPrincipalTxV3 {
+  transaction: {
+    tx_id: string;
+    status: string;
+    type: string;
+    sender: { address: string };
+    block?: { time: number; height: number } | null;
+    contract_call?: { contract_id: string; function_name: string };
+  };
+}
+
+/** The v3 summary in the v1 field names the rest of this skill reads. */
+function toHiroTx(item: HiroPrincipalTxV3): HiroTx {
+  const tx = item.transaction;
+  return {
+    tx_id: tx.tx_id,
+    tx_status: tx.status,
+    tx_type: tx.type,
+    sender_address: tx.sender.address,
+    block_time: tx.block?.time ?? 0,
+    block_height: tx.block?.height ?? 0,
+    ...(tx.contract_call
+      ? { contract_call: { contract_id: tx.contract_call.contract_id, function_name: tx.contract_call.function_name } }
+      : {}),
+  };
+}
+
 interface SwapBinHop {
   action: string; // "swap-x-for-y" or "swap-y-for-x"
   caller: string;
@@ -308,16 +336,20 @@ async function fetchSwapTransactions(
   windowSeconds?: number
 ): Promise<FetchSwapResult> {
   const swapTxs: HiroTx[] = [];
-  let offset = 0;
+  let cursor: string | null = null;
   let totalFetched = 0;
   const maxPages = 20; // safety limit
   const now = Math.floor(Date.now() / 1000);
 
   for (let page = 0; page < maxPages; page++) {
-    const url = `${HIRO_API}/extended/v1/address/${poolContract}/transactions?limit=${TX_PAGE_SIZE}&offset=${offset}`;
-    const data = await fetchJson<{ results: HiroTx[]; total: number }>(url, hiroHeaders());
+    // v3 principal history: newest first, cursor-paginated (pass cursor.next back as-is).
+    const cursorParam: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    const url: string = `${HIRO_API}/extended/v3/principals/${poolContract}/transactions?limit=${TX_PAGE_SIZE}${cursorParam}`;
+    const data: { results: HiroPrincipalTxV3[]; cursor?: { next: string | null } | null } =
+      await fetchJson(url, hiroHeaders());
+    const results = data.results.map(toHiroTx);
 
-    for (const tx of data.results) {
+    for (const tx of results) {
       if (tx.tx_status !== "success") continue;
       if (tx.tx_type !== "contract_call") continue;
       if (!tx.contract_call) continue;
@@ -337,8 +369,9 @@ async function fetchSwapTransactions(
     }
 
     // No more results
-    if (data.results.length < TX_PAGE_SIZE) break;
-    offset += TX_PAGE_SIZE;
+    const next: string | null = data.cursor?.next ?? null;
+    if (data.results.length < TX_PAGE_SIZE || !next || next === cursor) break;
+    cursor = next;
   }
 
   return { txs: swapTxs, totalFetched };
@@ -1090,7 +1123,7 @@ program
       try {
         const contract = POOL_CONTRACTS.dlmm_3;
         await fetchJson<unknown>(
-          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`,
+          `${HIRO_API}/extended/v3/principals/${contract}/transactions?limit=1`,
           hiroHeaders()
         );
         checks["hiro-transactions"] = "ok";
@@ -1102,13 +1135,13 @@ program
       try {
         // Use a known tx to test events endpoint
         const contract = POOL_CONTRACTS.dlmm_3;
-        const txData = await fetchJson<{ results: HiroTx[] }>(
-          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`,
+        const txData = await fetchJson<{ results: HiroPrincipalTxV3[] }>(
+          `${HIRO_API}/extended/v3/principals/${contract}/transactions?limit=1`,
           hiroHeaders()
         );
         if (txData.results.length > 0) {
           await fetchJson<unknown>(
-            `${HIRO_API}/extended/v1/tx/events?tx_id=${txData.results[0].tx_id}&limit=1`,
+            `${HIRO_API}/extended/v1/tx/events?tx_id=${txData.results[0].transaction.tx_id}&limit=1`,
             hiroHeaders()
           );
           checks["hiro-events"] = "ok";

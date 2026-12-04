@@ -290,7 +290,7 @@ async function getPendingDepth(wallet: string): Promise<number> {
 }
 
 async function getStxBalance(wallet: string): Promise<bigint> {
-  const payload = await fetchJson<{ balance: string }>(`${HIRO_API}/extended/v1/address/${wallet}/stx`);
+  const payload = await fetchJson<{ balance: string }>(`${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`);
   return BigInt(payload.balance);
 }
 

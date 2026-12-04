@@ -1,0 +1,140 @@
+{
+  "_comment": "v1 answers recorded from api.hiro.so at the same time as the v3 fixtures, trimmed to the fields the client returns",
+  "stx": {
+    "balance": "4007298992358",
+    "locked": "4000000000000",
+    "lock_tx_id": "0xb338a41fac560f1aa54e5d8532ed4fcb90548aafa4c9fc6cfa41a432bb0d024f",
+    "lock_height": 8712008,
+    "burnchain_lock_height": 961303,
+    "burnchain_unlock_height": 1163750
+  },
+  "stx_unlocked": {
+    "balance": "1157414",
+    "locked": "0",
+    "lock_tx_id": "",
+    "lock_height": 0,
+    "burnchain_lock_height": 0,
+    "burnchain_unlock_height": 0
+  },
+  "fungible_tokens": {
+    "SM3VDXK3WZZSA84XXFKAFAF15NNZX32CTSG82JFQ4.sbtc-token::sbtc-token": {
+      "balance": "1966945924"
+    },
+    "SP4SZE494VC2YC5JYG7AYFQ44F5Q4PYV7DVMDPBG.ststxbtc-token-v2::ststxbtc": {
+      "balance": "860183772440"
+    }
+  },
+  "nonces": {
+    "last_mempool_tx_nonce": null,
+    "last_executed_tx_nonce": 12,
+    "possible_next_nonce": 13,
+    "detected_missing_nonces": [],
+    "detected_mempool_nonces": []
+  },
+  "transactions": [
+    {
+      "tx_id": "0x3e32b3f332698de3cc5f39000f8d212f5149ef4a6c608477a9a5ab118724b8f4",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 211,
+      "fee_rate": "50000",
+      "sender_address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+      "sponsored": false,
+      "block_hash": "0xbb62381dd7521bfc76c12f35f34c1a4cf4c9e6b0bf5c35859380eaf9127442d8",
+      "block_height": 8946285,
+      "burn_block_height": 966110,
+      "burn_block_time": 1788901224,
+      "contract_call": {
+        "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+        "function_name": "distribute-rewards"
+      }
+    },
+    {
+      "tx_id": "0x5443d989928fb653e69b0dc53e51f359c7aeb1cb190fd38eda5edd98afc51f45",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 206,
+      "fee_rate": "50000",
+      "sender_address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+      "sponsored": false,
+      "block_hash": "0xba7c165941c948d9228a694eb87de26efa3a292a94678bd2006f38c2ef20fd00",
+      "block_height": 8853654,
+      "burn_block_height": 964333,
+      "burn_block_time": 1787854694,
+      "contract_call": {
+        "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+        "function_name": "distribute-rewards"
+      }
+    },
+    {
+      "tx_id": "0x8c3661b11df1a4a5a5ee0d80d8d0e6f186e04196bda7106d05e0c88793c897d7",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 201,
+      "fee_rate": "50000",
+      "sender_address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+      "sponsored": false,
+      "block_hash": "0x444b8dcca26523267eeffed3fffe7b38b70f087d73774b1397837edc0d8ca63a",
+      "block_height": 8734687,
+      "burn_block_height": 961910,
+      "burn_block_time": 1786389880,
+      "contract_call": {
+        "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+        "function_name": "distribute-rewards"
+      }
+    }
+  ],
+  "transactions_offset3": [
+    {
+      "tx_id": "0xb338a41fac560f1aa54e5d8532ed4fcb90548aafa4c9fc6cfa41a432bb0d024f",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 12,
+      "fee_rate": "10000",
+      "sender_address": "SP3V37N4ZV9JSE4J7KY58Z3S65HV7K5RKE829JS25",
+      "sponsored": false,
+      "block_hash": "0xd6ec2481321456fa284585777ec311c126a3525bc3d094bbc345f99efdb4c77a",
+      "block_height": 8712008,
+      "burn_block_height": 961303,
+      "burn_block_time": 1786026790,
+      "contract_call": {
+        "contract_id": "SP4SZE494VC2YC5JYG7AYFQ44F5Q4PYV7DVMDPBG.native-pool-v1",
+        "function_name": "delegate"
+      }
+    },
+    {
+      "tx_id": "0x5b1eeb15be37576eeb480eb5a513163534bd0ec2362d20eddb298cf7707d8094",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 190,
+      "fee_rate": "35000",
+      "sender_address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+      "sponsored": false,
+      "block_hash": "0xa83d675b0b2862a5301ac0ee8c17a0799c22a0cb8193e8a24ffc4c48697fe330",
+      "block_height": 8645503,
+      "burn_block_height": 959814,
+      "burn_block_time": 1785142879,
+      "contract_call": {
+        "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+        "function_name": "distribute-rewards"
+      }
+    },
+    {
+      "tx_id": "0x2374f735d03571d96b0b7f31273cb971cd3359fd4c684b95b79807027658fc64",
+      "tx_type": "contract_call",
+      "tx_status": "success",
+      "nonce": 185,
+      "fee_rate": "35000",
+      "sender_address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+      "sponsored": false,
+      "block_hash": "0x295d00cfa91964702b448097692fcb3c53b6ee9731c13d823b6fc0d60f272e57",
+      "block_height": 8534719,
+      "burn_block_height": 957711,
+      "burn_block_time": 1783864617,
+      "contract_call": {
+        "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+        "function_name": "distribute-rewards"
+      }
+    }
+  ]
+}

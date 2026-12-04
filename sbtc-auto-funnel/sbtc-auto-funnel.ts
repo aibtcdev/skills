@@ -42,23 +42,19 @@ function emit(result: SkillOutput): void {
 
 async function getSbtcBalance(address: string): Promise<number> {
   // Read sBTC balance via Hiro API (fungible token balance)
-  const [contractAddr, contractName] = SBTC_CONTRACT.split(".");
-  const url = `${HIRO_API}/extended/v1/address/${address}/balances`;
+  // (v3 single-FT route: balance "0" when the wallet doesn't hold it)
+  const key = `${SBTC_CONTRACT}::sbtc-token`;
+  const url = `${HIRO_API}/extended/v3/principals/${address}/balances/ft/${key}`;
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`Hiro API ${resp.status}: ${resp.statusText}`);
 
-  const data = await resp.json() as {
-    fungible_tokens: Record<string, { balance: string }>;
-  };
-
-  const key = `${SBTC_CONTRACT}::sbtc-token`;
-  const entry = data.fungible_tokens[key];
-  if (!entry) return 0;
+  const entry = await resp.json() as { balance?: string } | null;
+  if (!entry?.balance) return 0;
   return parseInt(entry.balance, 10);
 }
 
 async function getStxBalance(address: string): Promise<number> {
-  const url = `${HIRO_API}/extended/v1/address/${address}/stx`;
+  const url = `${HIRO_API}/extended/v3/principals/${address}/balances/stx`;
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`Hiro API ${resp.status}: ${resp.statusText}`);
   const data = await resp.json() as { balance: string };

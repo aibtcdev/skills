@@ -1,7 +1,7 @@
 import type { Network } from "../config/networks.js";
 import { getApiBaseUrl } from "../config/networks.js";
 import { getSponsorRelayUrl } from "../config/sponsor.js";
-import { getHiroApi } from "./hiro-api.js";
+import { getHiroApi, toNonceInfo, type V3Nonces } from "./hiro-api.js";
 
 export interface StuckTransaction {
   sponsorAddress: string;
@@ -262,10 +262,11 @@ async function getNonceInfo(
   timeoutMs: number
 ): Promise<HiroNonceInfo> {
   const baseUrl = getApiBaseUrl(network);
-  return fetchJsonWithTimeout<HiroNonceInfo>(
-    `${baseUrl}/extended/v1/address/${address}/nonces`,
+  const v3 = await fetchJsonWithTimeout<V3Nonces>(
+    `${baseUrl}/extended/v3/principals/${address}/nonces`,
     timeoutMs
   );
+  return toNonceInfo(v3);
 }
 
 function summarizePoolWallet(wallet: RelayPoolWalletRaw): RelayPoolWalletSummary {

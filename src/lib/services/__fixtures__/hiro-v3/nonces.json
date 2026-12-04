@@ -1,0 +1,9 @@
+{
+  "next_nonce": 13,
+  "last_confirmed_nonce": 12,
+  "mempool": {
+    "last_nonce": null,
+    "pending_nonces": [],
+    "missing_nonces": []
+  }
+}

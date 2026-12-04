@@ -494,15 +494,26 @@ export function createDedupChainReader(network: Network): DedupChainReader {
       const mempool = await hiro.getMempoolTransactions({ sender_address: address, limit: PAGE });
       const pending = mempool.results.find((tx) => tx.sender_address === address && tx.nonce === nonce);
       if (pending) return pending as unknown as ChainTx;
+      let cursor: string | null = null;
       for (let page = 0; page < MAX_PAGES; page++) {
-        const history = await hiro.getAccountTransactions(address, { limit: PAGE, offset: page * PAGE });
+        const history = await hiro.getAccountTransactionsPage(address, { limit: PAGE, cursor });
         let passedBelow = false;
-        for (const tx of history.results as unknown as ChainTx[]) {
-          if (tx.sender_address !== address || typeof tx.nonce !== "number") continue;
-          if (tx.nonce === nonce) return tx;
+        for (const tx of history.results) {
+          if (tx.sender_address !== address) continue;
+          if (tx.nonce === nonce) {
+            // The history is a summary (no function args), and the intent
+            // match needs them: read the full transaction.
+            try {
+              return (await hiro.getTransaction(tx.tx_id)) as unknown as ChainTx;
+            } catch (error) {
+              if (error instanceof HiroApiError && error.status === 404) return null;
+              throw error;
+            }
+          }
           if (tx.nonce < nonce) passedBelow = true;
         }
-        if (passedBelow || history.results.length < PAGE) return null;
+        if (passedBelow || !history.next_cursor || history.results.length < PAGE) return null;
+        cursor = history.next_cursor;
       }
       return null;
     },

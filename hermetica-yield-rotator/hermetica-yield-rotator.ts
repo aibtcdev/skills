@@ -287,13 +287,19 @@ async function fetchCurrentSiloTs(): Promise<bigint | null> {
 }
 
 async function fetchUserBalances(wallet: string): Promise<{ usdh: bigint; susdh: bigint; stx: bigint }> {
-  const data = await fetchJson<HiroBalances>(`${HIRO_API}/extended/v1/address/${wallet}/balances`);
-  const ft   = data.fungible_tokens ?? {};
+  // v3 principal routes: one call per balance. The single-FT route answers
+  // balance "0" for a token the wallet doesn't hold.
+  const base = `${HIRO_API}/extended/v3/principals/${wallet}`;
+  const [stx, usdh, susdh] = await Promise.all([
+    fetchJson<HiroBalances["stx"]>(`${base}/balances/stx`),
+    fetchJson<HiroFtEntry>(`${base}/balances/ft/${TOKEN_USDH}`),
+    fetchJson<HiroFtEntry>(`${base}/balances/ft/${TOKEN_SUSDH}`),
+  ]);
   // F11: Use safeBalanceBigInt to handle numeric or scientific-notation responses
   return {
-    usdh:  safeBalanceBigInt(ft[TOKEN_USDH]?.balance,  "USDh"),
-    susdh: safeBalanceBigInt(ft[TOKEN_SUSDH]?.balance, "sUSDh"),
-    stx:   safeBalanceBigInt(data.stx?.balance, "STX"),
+    usdh:  safeBalanceBigInt(usdh?.balance,  "USDh"),
+    susdh: safeBalanceBigInt(susdh?.balance, "sUSDh"),
+    stx:   safeBalanceBigInt(stx?.balance, "STX"),
   };
 }
 

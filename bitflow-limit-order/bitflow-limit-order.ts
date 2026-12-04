@@ -29,7 +29,7 @@ const EVENTS_FILE = path.join(ORDERS_DIR, "events.jsonl");
 const WALLETS_DIR = path.join(os.homedir(), ".aibtc", "wallets");
 const WALLETS_FILE = path.join(os.homedir(), ".aibtc", "wallets.json");
 
-// Hiro fungible-token key for sBTC (confirmed live against /extended/v1/address/{addr}/balances)
+// Hiro fungible-token key for sBTC (confirmed live against /extended/v3/principals/{addr}/balances/ft/{key})
 const SBTC_HIRO_KEY = "SM3VDXK3WZZSA84XXFKAFAF15NNZX32CTSG82JFQ4.sbtc-token::sbtc-token";
 
 // Safety limits (hardcoded floors — NOT configurable)
@@ -286,12 +286,12 @@ async function getStxBalance(address: string): Promise<number> {
 }
 
 async function getSbtcBalance(address: string): Promise<number> {
-  const res = await fetch(`${STACKS_API}/extended/v1/address/${address}/balances`, {
+  // One token: the v3 single-FT route answers balance "0" when it isn't held.
+  const res = await fetch(`${STACKS_API}/extended/v3/principals/${address}/balances/ft/${SBTC_HIRO_KEY}`, {
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Balance API ${res.status}`);
-  const data = await res.json() as any;
-  const tok = data?.fungible_tokens?.[SBTC_HIRO_KEY];
+  const tok = await res.json() as any;
   if (!tok || tok.balance === undefined) return 0;
   return Number(BigInt(tok.balance)) / 1e8; // sBTC has 8 decimals
 }

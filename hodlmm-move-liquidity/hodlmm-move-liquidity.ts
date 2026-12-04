@@ -231,19 +231,19 @@ async function fetchUserPositions(poolId: string, wallet: string): Promise<UserB
 }
 
 async function fetchStxBalance(wallet: string): Promise<number> {
-  const data = await fetchJson<Record<string, string>>(
-    `${HIRO_API}/extended/v1/address/${wallet}/stx`
+  const data = await fetchJson<Record<string, unknown>>(
+    `${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`
   );
-  return Number(BigInt(data?.balance ?? "0")) / 1e6;
+  return Number(BigInt((data?.balance as string | undefined) ?? "0")) / 1e6;
 }
 
 async function fetchNonce(wallet: string): Promise<bigint> {
   const data = await fetchJson<Record<string, unknown>>(
-    `${HIRO_API}/extended/v1/address/${wallet}/nonces`
+    `${HIRO_API}/extended/v3/principals/${wallet}/nonces`
   );
-  const nextNonce = data.possible_next_nonce;
+  const nextNonce = data.next_nonce;
   if (nextNonce !== undefined && nextNonce !== null) return BigInt(Number(nextNonce));
-  const lastExec = data.last_executed_tx_nonce;
+  const lastExec = data.last_confirmed_nonce;
   if (lastExec !== undefined && lastExec !== null) return BigInt(Number(lastExec) + 1);
   return 0n;
 }
