@@ -374,20 +374,36 @@ async function readStackingPosition(
 
 async function getWalletBalances(walletAddress: string) {
   try {
-    const res = await fetch(
-      `${HIRO_API}/extended/v1/address/${walletAddress}/balances`
-    );
+    // v3 principal routes: STX, then every FT page (50 max per page, follow
+    // cursor.next to the last one).
+    const base = `${HIRO_API}/extended/v3/principals/${walletAddress}`;
+    const res = await fetch(`${base}/balances/stx`);
     if (!res.ok) return { stxMicroStx: 0, sbtcSats: 0 };
-    const data = (await res.json()) as {
-      stx?: { balance?: string };
-      fungible_tokens?: Record<string, { balance?: string }>;
-    };
-    const stxMicroStx = parseInt(data.stx?.balance ?? "0", 10);
-    const sbtcKey = Object.keys(data.fungible_tokens ?? {}).find((k) =>
-      k.toLowerCase().includes("sbtc")
-    );
+    const stx = (await res.json()) as { balance?: string };
+    const fungibleTokens: Record<string, { balance?: string }> = {};
+    let cursor: string | null = null;
+    for (let page = 0; page < 100; page++) {
+      const query: string = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : "limit=50";
+      const ftRes = await fetch(`${base}/balances/ft?${query}`);
+      if (!ftRes.ok) return { stxMicroStx: 0, sbtcSats: 0 };
+      const ft = (await ftRes.json()) as {
+        results?: Array<{ asset_identifier: string; balance: string }>;
+        cursor?: { next: string | null } | null;
+      };
+      for (const entry of ft.results ?? []) fungibleTokens[entry.asset_identifier] = { balance: entry.balance };
+      const next: string | null = ft.cursor?.next ?? null;
+      if (!next || next === cursor || (ft.results ?? []).length === 0) break;
+      cursor = next;
+    }
+    const stxMicroStx = parseInt(stx.balance ?? "0", 10);
+    // v3 lists tokens by balance, not in v1's order: take the canonical sBTC
+    // token first, then any other "sbtc" key as before.
+    const sbtcKey =
+      `${SBTC_TOKEN}::sbtc-token` in fungibleTokens
+        ? `${SBTC_TOKEN}::sbtc-token`
+        : Object.keys(fungibleTokens).find((k) => k.toLowerCase().includes("sbtc"));
     const sbtcSats = sbtcKey
-      ? parseInt(data.fungible_tokens?.[sbtcKey]?.balance ?? "0", 10)
+      ? parseInt(fungibleTokens[sbtcKey]?.balance ?? "0", 10)
       : 0;
     return { stxMicroStx, sbtcSats };
   } catch {

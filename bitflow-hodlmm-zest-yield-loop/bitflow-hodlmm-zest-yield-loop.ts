@@ -333,9 +333,11 @@ async function fetchJson<T>(url: string, timeoutMs = 20_000): Promise<T> {
 }
 
 async function getStxBalance(wallet: string): Promise<string> {
-  const data = await fetchJson<{ balance?: string; locked?: string }>(`${HIRO_API}/extended/v1/address/${wallet}/stx`);
+  const data = await fetchJson<{ balance?: string; locked?: { amount?: string } | null }>(
+    `${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`
+  );
   const balance = BigInt(data.balance || "0");
-  const locked = BigInt(data.locked || "0");
+  const locked = BigInt(data.locked?.amount || "0");
   return (balance > locked ? balance - locked : 0n).toString();
 }
 

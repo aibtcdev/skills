@@ -353,25 +353,25 @@ async function fetchUserPositions(poolId: string, wallet: string): Promise<UserB
 }
 
 async function fetchStxBalanceUstx(wallet: string): Promise<bigint> {
-  const data = await fetchJson<Record<string, string>>(`${HIRO_API}/extended/v1/address/${wallet}/stx`);
-  return BigInt(data?.balance ?? "0");
+  const data = await fetchJson<Record<string, unknown>>(`${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`);
+  return BigInt((data?.balance as string | undefined) ?? "0");
 }
 
 async function fetchTokenBalanceRaw(wallet: string, asset: TokenAsset): Promise<bigint> {
   if (asset.kind === "stx") return fetchStxBalanceUstx(wallet);
-  const data = await fetchJson<Record<string, unknown>>(
-    `${HIRO_API}/extended/v1/address/${wallet}/balances`
-  );
-  const fts = (data.fungible_tokens ?? {}) as Record<string, { balance?: string }>;
+  // Single-FT v3 route: balance "0" when the wallet doesn't hold the token.
   const key = `${asset.contract}::${asset.assetName}`;
-  return BigInt(fts[key]?.balance ?? "0");
+  const data = await fetchJson<{ balance?: string }>(
+    `${HIRO_API}/extended/v3/principals/${wallet}/balances/ft/${key}`
+  );
+  return BigInt(data?.balance ?? "0");
 }
 
 async function fetchNonce(wallet: string): Promise<bigint> {
-  const data = await fetchJson<Record<string, unknown>>(`${HIRO_API}/extended/v1/address/${wallet}/nonces`);
-  const nextNonce = data.possible_next_nonce;
+  const data = await fetchJson<Record<string, unknown>>(`${HIRO_API}/extended/v3/principals/${wallet}/nonces`);
+  const nextNonce = data.next_nonce;
   if (nextNonce !== undefined && nextNonce !== null) return BigInt(Number(nextNonce));
-  const lastExec = data.last_executed_tx_nonce;
+  const lastExec = data.last_confirmed_nonce;
   if (lastExec !== undefined && lastExec !== null) return BigInt(Number(lastExec) + 1);
   return 0n;
 }
@@ -406,7 +406,7 @@ async function estimateSwapFeeUstx(): Promise<bigint> {
 async function fetchPendingMempoolTxCount(wallet: string): Promise<number> {
   try {
     const data = await fetchJson<Record<string, unknown>>(
-      `${HIRO_API}/extended/v1/address/${wallet}/mempool`
+      `${HIRO_API}/extended/v3/principals/${wallet}/mempool/transactions`
     );
     const results = data.results as unknown[] | undefined;
     return Array.isArray(results) ? results.length : 0;

@@ -242,7 +242,7 @@ Integrates HODLMM at the execution level: fetches live dlmm_1 APR and active bin
 | Hermetica staking-state-v1 | Staking enabled, cooldown | `::get-staking-enabled`, `::get-cooldown-window` |
 | Hermetica staking-silo-v1-1 | Epoch timestamp | `::get-current-ts` |
 | Hermetica usdh-token-v1 / susdh-token-v1 | Token supplies | `::get-total-supply` |
-| Hiro Address API | User FT balances | `api.mainnet.hiro.so/extended/v1/address/{addr}/balances` |
+| Hiro Address API | User FT balances | `api.mainnet.hiro.so/extended/v3/principals/{addr}/balances/stx`, `.../balances/ft/{asset}` |
 | Bitflow HODLMM App API | dlmm_1 APR, TVL, user position bins | `bff.bitflowapis.finance/api/app/v1/pools`, `/users/{addr}/positions/{pool}/bins` |
 | Bitflow HODLMM Quotes API | Active bin ID | `bff.bitflowapis.finance/api/quotes/v1/bins/{pool}` |
 

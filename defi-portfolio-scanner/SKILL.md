@@ -127,7 +127,7 @@ On error:
 | Zest Protocol | Hiro `call-read` on `SP2VCQJGH7PHP2DJK7Z0V48AGBHQAW3R3ZW1QF4N.pool-borrow-v2-3` | Lending/borrowing user data via `get-user-reserve-data` |
 | ALEX DEX | `https://api.alexlab.co/v1/pool_tokens/balances/<address>` | Pool token balances |
 | Styx Bridge | `https://app.styxfinance.com/api` | Bridge deposit records |
-| Hiro API | `https://api.hiro.so/extended/v1/address/<addr>/balances` | Token balances, contract reads |
+| Hiro API | `https://api.hiro.so/extended/v3/principals/<addr>/balances/{stx,ft}` | Token balances, contract reads |
 
 ## Cross-protocol DeFi portfolio scanners
 

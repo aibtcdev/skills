@@ -65,20 +65,20 @@ function splitContractId(id: string): { address: string; name: string } {
 }
 
 async function getStxBalance(address: string): Promise<number> {
-  const res = await fetch(`${HIRO_API}/extended/v1/address/${address}/stx`);
+  const res = await fetch(`${HIRO_API}/extended/v3/principals/${address}/balances/stx`);
   if (!res.ok) throw new Error(`Failed to fetch STX balance: ${res.status}`);
   const data = await res.json();
-  return parseInt(data.balance, 10) - parseInt(data.locked, 10);
+  return parseInt(data.balance, 10) - parseInt(data.locked?.amount ?? "0", 10);
 }
 
 async function getSbtcBalance(address: string): Promise<number> {
+  const ftKey = `${SBTC_TOKEN}::sbtc-token`;
+  // Single-FT v3 route: balance "0" when the wallet doesn't hold the token.
   const res = await fetch(
-    `${HIRO_API}/extended/v1/address/${address}/balances`
+    `${HIRO_API}/extended/v3/principals/${address}/balances/ft/${ftKey}`
   );
   if (!res.ok) throw new Error(`Failed to fetch balances: ${res.status}`);
-  const data = await res.json();
-  const ftKey = `${SBTC_TOKEN}::sbtc-token`;
-  const sbtcEntry = data.fungible_tokens?.[ftKey];
+  const sbtcEntry = await res.json();
   return sbtcEntry ? parseInt(sbtcEntry.balance, 10) : 0;
 }
 

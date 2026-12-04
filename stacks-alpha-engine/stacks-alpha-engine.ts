@@ -405,6 +405,29 @@ function verifyBech32mTestVectors(): { pass: boolean; detail: string } {
 // ==  SCOUT MODULE
 // =============================================================================
 
+/**
+ * STX and every FT balance in the v1 /balances shape
+ * ({ stx: { balance }, fungible_tokens: { [assetId]: { balance } } }), read from
+ * the v3 principal routes. v3 pages FT balances (50 max), so this follows
+ * cursor.next to the last page.
+ */
+async function fetchHiroBalances(wallet: string): Promise<Record<string, unknown>> {
+  const base = `${HIRO_API}/extended/v3/principals/${wallet}`;
+  const stx = await fetchJson<{ balance?: string }>(`${base}/balances/stx`);
+  const fungible_tokens: Record<string, { balance: string }> = {};
+  let cursor: string | null = null;
+  for (let page = 0; page < 100; page++) {
+    const query: string = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : "limit=50";
+    const ft: { results?: Array<{ asset_identifier: string; balance: string }>; cursor?: { next: string | null } | null } =
+      await fetchJson(`${base}/balances/ft?${query}`);
+    for (const entry of ft.results ?? []) fungible_tokens[entry.asset_identifier] = { balance: entry.balance };
+    const next: string | null = ft.cursor?.next ?? null;
+    if (!next || next === cursor || (ft.results ?? []).length === 0) break;
+    cursor = next;
+  }
+  return { stx: { balance: stx.balance ?? "0" }, fungible_tokens };
+}
+
 async function scoutWallet(wallet: string): Promise<ScoutResult> {
   if (!/^SP[A-Z0-9]{30,}$/i.test(wallet)) {
     throw new Error("Invalid wallet address — must be Stacks mainnet (SP...)");
@@ -414,7 +437,7 @@ async function scoutWallet(wallet: string): Promise<ScoutResult> {
 
   // -- Balances + prices ------------------------------------------------------
   const [hiroBalance, teneroSbtc, teneroStx] = await Promise.all([
-    fetchJson<Record<string, unknown>>(`${HIRO_API}/extended/v1/address/${wallet}/balances`).catch(() => null),
+    fetchHiroBalances(wallet).catch(() => null),
     fetchJson<Record<string, unknown>>(`${TENERO_API}/v1/stacks/tokens/${SBTC_TOKEN}`).catch(() => null),
     fetchJson<Record<string, unknown>>(`${TENERO_API}/v1/stacks/tokens/stx`).catch(() => null),
   ]);

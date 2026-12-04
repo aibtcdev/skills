@@ -76,7 +76,7 @@ runCmd
   .action(async (opts: { stxAddress: string }) => {
     try {
       const [stackingRes, balRes] = await Promise.all([
-        fetchWithTimeout(`${HIRO_API}/extended/v1/address/${opts.stxAddress}/stx`),
+        fetchWithTimeout(`${HIRO_API}/extended/v3/principals/${opts.stxAddress}/balances/stx`),
         fetchWithTimeout(`${HIRO_API}/v2/pox`),
       ]);
 
@@ -85,12 +85,22 @@ runCmd
         return;
       }
 
-      const stxData = await stackingRes.json() as {
+      // v3 balances/stx: `locked` is null when nothing is locked.
+      const stxV3 = await stackingRes.json() as {
         balance: string;
-        locked: string;
-        burnchain_unlock_height: number;
-        lock_height: number;
-        lock_tx_id: string;
+        locked: {
+          amount: string;
+          lock_tx_id: string;
+          stacks_lock_height: number;
+          burn_unlock_height: number;
+        } | null;
+      };
+      const stxData = {
+        balance: stxV3.balance,
+        locked: stxV3.locked?.amount ?? "0",
+        burnchain_unlock_height: stxV3.locked?.burn_unlock_height ?? 0,
+        lock_height: stxV3.locked?.stacks_lock_height ?? 0,
+        lock_tx_id: stxV3.locked?.lock_tx_id ?? "",
       };
       const poxData = await balRes.json() as {
         current_cycle: { id: number; min_threshold_ustx: number };

@@ -1,0 +1,143 @@
+{
+  "total": 44,
+  "limit": 3,
+  "cursor": {
+    "next": "8712008:2147483647:5",
+    "previous": null,
+    "current": "8946285:2147483647:6"
+  },
+  "results": [
+    {
+      "transaction": {
+        "tx_id": "0x3e32b3f332698de3cc5f39000f8d212f5149ef4a6c608477a9a5ab118724b8f4",
+        "sender": {
+          "address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+          "nonce": 211
+        },
+        "sponsor": null,
+        "fee_rate": "50000",
+        "block": {
+          "height": 8946285,
+          "hash": "0xbb62381dd7521bfc76c12f35f34c1a4cf4c9e6b0bf5c35859380eaf9127442d8",
+          "index_hash": "0x717b7c10207f0bc3e9da578905ebd44a7746b91a8eaa16ce943b57777bb5c6cc",
+          "time": 1788901239,
+          "time_iso": "2026-09-08T21:00:39.000Z",
+          "tx_index": 6
+        },
+        "bitcoin_block": {
+          "height": 966110,
+          "time": 1788901224,
+          "time_iso": "2026-09-08T21:00:24.000Z"
+        },
+        "status": "success",
+        "event_count": 218,
+        "type": "contract_call",
+        "contract_call": {
+          "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+          "function_name": "distribute-rewards"
+        }
+      },
+      "involvement": "affected",
+      "balance_changes": {
+        "stx": {
+          "sent": "0",
+          "received": "0",
+          "net": "0"
+        }
+      },
+      "affected_balances": {
+        "stx": false,
+        "ft": true,
+        "nft": false
+      }
+    },
+    {
+      "transaction": {
+        "tx_id": "0x5443d989928fb653e69b0dc53e51f359c7aeb1cb190fd38eda5edd98afc51f45",
+        "sender": {
+          "address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+          "nonce": 206
+        },
+        "sponsor": null,
+        "fee_rate": "50000",
+        "block": {
+          "height": 8853654,
+          "hash": "0xba7c165941c948d9228a694eb87de26efa3a292a94678bd2006f38c2ef20fd00",
+          "index_hash": "0x89bae9f4afb3e27409ea47f6d31ab64cbfb602feeb3c3873ac6e84e274c6e72d",
+          "time": 1787855034,
+          "time_iso": "2026-08-27T18:23:54.000Z",
+          "tx_index": 3
+        },
+        "bitcoin_block": {
+          "height": 964333,
+          "time": 1787854694,
+          "time_iso": "2026-08-27T18:18:14.000Z"
+        },
+        "status": "success",
+        "event_count": 219,
+        "type": "contract_call",
+        "contract_call": {
+          "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+          "function_name": "distribute-rewards"
+        }
+      },
+      "involvement": "affected",
+      "balance_changes": {
+        "stx": {
+          "sent": "0",
+          "received": "0",
+          "net": "0"
+        }
+      },
+      "affected_balances": {
+        "stx": false,
+        "ft": true,
+        "nft": false
+      }
+    },
+    {
+      "transaction": {
+        "tx_id": "0x8c3661b11df1a4a5a5ee0d80d8d0e6f186e04196bda7106d05e0c88793c897d7",
+        "sender": {
+          "address": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9",
+          "nonce": 201
+        },
+        "sponsor": null,
+        "fee_rate": "50000",
+        "block": {
+          "height": 8734687,
+          "hash": "0x444b8dcca26523267eeffed3fffe7b38b70f087d73774b1397837edc0d8ca63a",
+          "index_hash": "0x06c9ea05ca6fc6c0be47aa8fe6b2681c9f86a06bbce1d7c4d7871995e9395c20",
+          "time": 1786389963,
+          "time_iso": "2026-08-10T19:26:03.000Z",
+          "tx_index": 6
+        },
+        "bitcoin_block": {
+          "height": 961910,
+          "time": 1786389880,
+          "time_iso": "2026-08-10T19:24:40.000Z"
+        },
+        "status": "success",
+        "event_count": 221,
+        "type": "contract_call",
+        "contract_call": {
+          "contract_id": "SP1HFCRKEJ8BYW4D0E3FAWHFDX8A25PPAA83HWWZ9.dual-stacking-v3_0_0",
+          "function_name": "distribute-rewards"
+        }
+      },
+      "involvement": "affected",
+      "balance_changes": {
+        "stx": {
+          "sent": "0",
+          "received": "0",
+          "net": "0"
+        }
+      },
+      "affected_balances": {
+        "stx": false,
+        "ft": true,
+        "nft": false
+      }
+    }
+  ]
+}

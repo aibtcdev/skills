@@ -32,8 +32,9 @@ const ENDPOINTS = {
   alexBalances: (addr: string) =>
     `https://api.alexlab.co/v1/pool_tokens/balances/${addr}`,
   styxApi: "https://app.styxfinance.com/api",
-  hiroBalances: (addr: string) =>
-    `https://api.hiro.so/extended/v1/address/${addr}/balances`,
+  // v3 principal routes (balances/stx, balances/ft); see fetchHiroBalances.
+  hiroPrincipal: (addr: string) =>
+    `https://api.hiro.so/extended/v3/principals/${addr}`,
   hiroCallRead: (contractAddr: string, contractName: string, fn: string) =>
     `https://api.hiro.so/v2/contracts/call-read/${contractAddr}/${contractName}/${fn}`,
 };
@@ -280,10 +281,7 @@ async function scanWalletBalances(
   cachedHiroData?: any
 ): Promise<TokenBalance[]> {
   try {
-    const data = cachedHiroData ?? await (async () => {
-      const resp = await fetchWithTimeout(ENDPOINTS.hiroBalances(address), {}, HIRO_TIMEOUT);
-      return resp.ok ? resp.json() : null;
-    })();
+    const data = cachedHiroData ?? await fetchHiroBalances(address);
     if (!data) return [];
 
     const balances: TokenBalance[] = [];
@@ -379,10 +377,7 @@ async function scanBitflow(
 
     // Fallback: check Hiro for Bitflow LP tokens not caught above
     try {
-      const hiroFallback = cachedHiroData ?? await (async () => {
-        const r = await fetchWithTimeout(ENDPOINTS.hiroBalances(address), {}, HIRO_TIMEOUT);
-        return r.ok ? r.json() : null;
-      })();
+      const hiroFallback = cachedHiroData ?? await fetchHiroBalances(address);
       if (hiroFallback) {
         const fungibleTokens = hiroFallback.fungible_tokens ?? {};
         for (const [tokenId, info] of Object.entries<any>(fungibleTokens)) {
@@ -508,10 +503,7 @@ async function scanZest(
 
     // Fallback: check token balances for Zest receipt tokens
     try {
-      const hiroFallback = cachedHiroData ?? await (async () => {
-        const r = await fetchWithTimeout(ENDPOINTS.hiroBalances(address), {}, HIRO_TIMEOUT);
-        return r.ok ? r.json() : null;
-      })();
+      const hiroFallback = cachedHiroData ?? await fetchHiroBalances(address);
       if (hiroFallback) {
         const fungibleTokens = hiroFallback.fungible_tokens ?? {};
         for (const [tokenId, info] of Object.entries<any>(fungibleTokens)) {
@@ -588,10 +580,7 @@ async function scanAlex(
     // Fallback: check Hiro for ALEX LP tokens
     if (positions.length === 0) {
       try {
-        const hiroFallback = cachedHiroData ?? await (async () => {
-          const r = await fetchWithTimeout(ENDPOINTS.hiroBalances(address), {}, HIRO_TIMEOUT);
-          return r.ok ? r.json() : null;
-        })();
+        const hiroFallback = cachedHiroData ?? await fetchHiroBalances(address);
         if (hiroFallback) {
           const fungibleTokens = hiroFallback.fungible_tokens ?? {};
           for (const [tokenId, info] of Object.entries<any>(fungibleTokens)) {
@@ -808,7 +797,7 @@ async function runDoctor(): Promise<void> {
     checkEndpoint("Styx Bridge", "https://app.styxfinance.com/api", 8_000),
     checkEndpoint(
       "Hiro API",
-      ENDPOINTS.hiroBalances("SP000000000000000000002Q6VF78"),
+      `${ENDPOINTS.hiroPrincipal("SP000000000000000000002Q6VF78")}/balances/stx`,
       HIRO_TIMEOUT
     ),
   ]);
@@ -828,15 +817,36 @@ async function runDoctor(): Promise<void> {
   output(envelope<DoctorResult>("doctor", { overall, endpoints: checks }));
 }
 
+/**
+ * STX and every FT balance in the v1 /balances shape
+ * ({ stx: { balance, locked }, fungible_tokens: { [assetId]: { balance } } }),
+ * read from the v3 principal routes. v3 pages FT balances (50 max), so this
+ * follows cursor.next to the last page. Null when Hiro can't be read.
+ */
 async function fetchHiroBalances(address: string): Promise<any | null> {
   try {
-    const resp = await fetchWithTimeout(
-      ENDPOINTS.hiroBalances(address),
-      {},
-      HIRO_TIMEOUT
-    );
-    if (!resp.ok) return null;
-    return await resp.json();
+    const base = ENDPOINTS.hiroPrincipal(address);
+    const stxResp = await fetchWithTimeout(`${base}/balances/stx`, {}, HIRO_TIMEOUT);
+    if (!stxResp.ok) return null;
+    const stx = await stxResp.json();
+    const fungible_tokens: Record<string, { balance: string }> = {};
+    let cursor: string | null = null;
+    for (let page = 0; page < 100; page++) {
+      const query: string = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : "limit=50";
+      const ftResp = await fetchWithTimeout(`${base}/balances/ft?${query}`, {}, HIRO_TIMEOUT);
+      if (!ftResp.ok) return null;
+      const ft: any = await ftResp.json();
+      for (const entry of ft.results ?? []) {
+        fungible_tokens[entry.asset_identifier] = { balance: entry.balance };
+      }
+      const next: string | null = ft.cursor?.next ?? null;
+      if (!next || next === cursor || (ft.results ?? []).length === 0) break;
+      cursor = next;
+    }
+    return {
+      stx: { balance: stx.balance ?? "0", locked: stx.locked?.amount ?? "0" },
+      fungible_tokens,
+    };
   } catch {
     return null;
   }

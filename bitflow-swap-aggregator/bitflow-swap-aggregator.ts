@@ -350,8 +350,10 @@ function isStx(token: TokenInfo): boolean {
 }
 
 async function getStxAvailable(wallet: string): Promise<bigint> {
-  const response = await fetchJson<{ balance: string; locked: string }>(`${HIRO_API}/extended/v1/address/${wallet}/stx`);
-  return BigInt(response.balance) - BigInt(response.locked);
+  const response = await fetchJson<{ balance: string; locked: { amount: string } | null }>(
+    `${HIRO_API}/extended/v3/principals/${wallet}/balances/stx`
+  );
+  return BigInt(response.balance) - BigInt(response.locked?.amount ?? "0");
 }
 
 async function getPendingDepth(wallet: string): Promise<number> {
