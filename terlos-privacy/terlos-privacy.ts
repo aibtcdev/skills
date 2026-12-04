@@ -16,7 +16,7 @@
  */
 
 import { Command } from "commander";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -50,11 +50,11 @@ import {
   type Signer,
 } from "@terlos/stacks-client";
 import { NETWORK } from "@aibtc/skills/src/lib/config/networks.js";
+import { getHiroApi, getStacksClient } from "@aibtc/skills/src/lib/services/hiro-api.js";
 import { getAccount } from "@aibtc/skills/src/lib/services/x402.service.js";
 import { callContract, type Account } from "@aibtc/skills/src/lib/transactions/builder.js";
 import { handleError, printJson } from "@aibtc/skills/src/lib/utils/cli.js";
 import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
-import { getHiroApiKey, getStacksApiUrl } from "@aibtc/skills/src/lib/utils/storage.js";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -74,10 +74,13 @@ const HOSTED: Record<string, { indexer: string; relayers: string[] } | undefined
 /** Default cap on a deposit's network fee: 1 STX. */
 const DEFAULT_MAX_TX_FEE = 1_000_000n;
 
-/** A deposit transaction carries its proof (~250 KB), so its network fee is at least 2 micro-STX x this. */
-const DEPOSIT_MIN_BYTES = 240_000n;
+/**
+ * A deposit transaction carries its proof: about 260 KB. The funds check prices this size, a little
+ * above the largest seen, so a deposit it lets through doesn't then fail on the network fee.
+ */
+const DEPOSIT_TX_BYTES = 270_000;
 
-/** https, or plain http to this machine only (a local indexer or relayer). */
+/** Terlos services: https, or plain http to this machine only (a local indexer or relayer). */
 function serviceUrl(name: string, raw: string): string {
   let u: URL;
   try {
@@ -91,17 +94,38 @@ function serviceUrl(name: string, raw: string): string {
   return u.href.replace(/\/+$/, "");
 }
 
-/** Terlos deployment + services: hosted ones on mainnet, TERLOS_* to override; the Stacks API from the aibtc settings. */
-async function protocolConfig(): Promise<ProtocolConfig> {
+/**
+ * The Stacks API comes from src/lib (the aibtc Stacks API URL setting, else Hiro; the Hiro API key).
+ * Its fetch goes only to that API: the Terlos client's other requests (indexer, relayers) use a
+ * plain fetch, so the key never reaches Terlos services. Rate-limit answers (429) are waited out.
+ */
+async function stacksAccess(): Promise<{ baseUrl: string; fetch: typeof fetch }> {
+  const stacks = await getStacksClient(NETWORK);
+  const baseUrl = stacks.baseUrl.replace(/\/+$/, "");
+  const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    if (input instanceof Request) return fetch(input, init); // the client passes URLs; a Request keeps its own headers
+    const url = typeof input === "string" ? input : input.href;
+    if (url !== baseUrl && !url.startsWith(`${baseUrl}/`)) return fetch(input, init);
+    for (let attempt = 0; ; attempt++) {
+      const res = await stacks.fetch(url, init);
+      if (res.status !== 429 || attempt >= 3) return res;
+      const after = Number(res.headers.get("retry-after"));
+      await res.body?.cancel().catch(() => undefined);
+      await new Promise((r) => setTimeout(r, Math.min(10, after > 0 ? after : 2 ** attempt) * 1000));
+    }
+  }) as typeof fetch;
+  return { baseUrl, fetch: fetchImpl };
+}
+
+/** Terlos deployment + services: hosted ones on mainnet, TERLOS_* to override; the Stacks API from src/lib. */
+function protocolConfig(stacksApi: string): ProtocolConfig {
   const hosted = HOSTED[NETWORK];
   const indexer = process.env.TERLOS_INDEXER_URL?.trim() || hosted?.indexer;
   const relayers = process.env.TERLOS_RELAYER_URLS?.trim() ? process.env.TERLOS_RELAYER_URLS.split(",").map((s) => s.trim()).filter(Boolean) : (hosted?.relayers ?? []);
   if (!indexer) throw configError(`Terlos has no hosted ${NETWORK} services`, "Set TERLOS_INDEXER_URL and TERLOS_RELAYER_URLS, or use NETWORK=mainnet.");
-  const deployment = DEPLOYMENTS[NETWORK];
-  const stacksApi = await getStacksApiUrl();
   return {
-    ...deployment,
-    stacksApi: stacksApi ? serviceUrl("the aibtc Stacks API URL", stacksApi) : deployment.stacksApi,
+    ...DEPLOYMENTS[NETWORK],
+    stacksApi,
     indexerUrl: serviceUrl("TERLOS_INDEXER_URL", indexer),
     relayerUrls: relayers.map((r) => serviceUrl("TERLOS_RELAYER_URLS", r)),
   };
@@ -112,38 +136,6 @@ function maxTxFee(): bigint {
   if (!raw) return DEFAULT_MAX_TX_FEE;
   if (!/^\d+$/.test(raw)) throw configError("TERLOS_MAX_TX_FEE is in micro-STX: a whole number");
   return BigInt(raw);
-}
-
-/**
- * fetch for the Terlos client. The Hiro API key (aibtc settings, else HIRO_API_KEY) goes only to
- * *.hiro.so over https, never to Terlos services; Hiro's 429s are waited out.
- */
-async function stacksFetch(): Promise<typeof fetch> {
-  const key = (await getHiroApiKey()) || process.env.HIRO_API_KEY?.trim() || "";
-  const isHiro = (url: string) => {
-    try {
-      const u = new URL(url);
-      return u.protocol === "https:" && (u.hostname === "hiro.so" || u.hostname.endsWith(".hiro.so"));
-    } catch {
-      return false;
-    }
-  };
-  return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (!isHiro(url)) return fetch(input, init);
-    if (key) {
-      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-      headers.set("x-api-key", key);
-      init = { ...init, headers };
-    }
-    for (let attempt = 0; ; attempt++) {
-      const res = await fetch(input instanceof Request ? input.clone() : input, init);
-      if (res.status !== 429 || attempt >= 3) return res;
-      const after = Number(res.headers.get("retry-after"));
-      await res.body?.cancel().catch(() => undefined);
-      await new Promise((r) => setTimeout(r, Math.min(10, after > 0 ? after : 2 ** attempt) * 1000));
-    }
-  }) as typeof fetch;
 }
 
 /**
@@ -268,9 +260,24 @@ function fileStore(home: string): KeyValueStore {
   };
 }
 
-/** One terlos-privacy command at a time per wallet (two at once could plan with the same note). */
+/**
+ * One terlos-privacy command at a time per wallet (two at once could plan with the same note).
+ * The lock appears atomically with its PID inside (written to a temp file, then hard-linked into
+ * place), so it is never seen empty. A lock whose process is gone is broken by renaming it away
+ * (atomic: only one process can move a given file) and checking that what moved is that same lock.
+ */
 function lockHome(home: string): void {
   const path = join(home, "lock");
+  const mine = String(process.pid);
+  const tmp = join(home, `lock.${mine}.tmp`);
+  const busy = (holder: string) => new Error(`another terlos-privacy command (process ${holder || "unknown"}) is using this wallet`);
+  const read = (p: string) => {
+    try {
+      return readFileSync(p, "utf8").trim();
+    } catch {
+      return null; // gone
+    }
+  };
   const alive = (pid: number) => {
     try {
       process.kill(pid, 0);
@@ -279,21 +286,44 @@ function lockHome(home: string): void {
       return (e as NodeJS.ErrnoException).code === "EPERM";
     }
   };
-  for (let i = 0; i < 2; i++) {
-    try {
-      const fd = openSync(path, "wx", 0o600);
-      writeFileSync(fd, String(process.pid));
-      closeSync(fd);
-      process.once("exit", () => rmSync(path, { force: true }));
-      return;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      const pid = Number(readFileSync(path, "utf8").trim());
-      if (Number.isInteger(pid) && pid > 0 && alive(pid)) throw new Error(`another terlos-privacy command (process ${pid}) is using this wallet`);
-      rmSync(path, { force: true }); // stale: its process is gone
+  writeFileSync(tmp, mine, { mode: 0o600 });
+  try {
+    for (let i = 0; i < 3; i++) {
+      try {
+        linkSync(tmp, path);
+        process.once("exit", () => {
+          if (read(path) === mine) rmSync(path, { force: true });
+        });
+        return;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
+      const holder = read(path);
+      if (holder === null) continue; // released meanwhile: try again
+      const pid = Number(holder);
+      if (!/^\d+$/.test(holder) || pid <= 0 || alive(pid)) throw busy(holder);
+      const grave = join(home, `lock.${mine}.stale`);
+      try {
+        renameSync(path, grave);
+      } catch {
+        continue; // someone else moved it first: try again
+      }
+      if (read(grave) !== holder) {
+        // what moved was a fresh lock taken meanwhile: put it back, and stay out
+        try {
+          linkSync(grave, path);
+        } catch {
+          // a third process locked meanwhile; it holds the lock now
+        }
+        rmSync(grave, { force: true });
+        throw busy(read(path) ?? "");
+      }
+      rmSync(grave, { force: true }); // the stale lock is gone: try again
     }
+    throw new Error("cannot lock the Terlos wallet directory");
+  } finally {
+    rmSync(tmp, { force: true });
   }
-  throw new Error("cannot lock the Terlos wallet directory");
 }
 
 const log = (m: string) => process.stderr.write(`terlos-privacy: ${m}\n`);
@@ -301,27 +331,30 @@ const progress: Progress = (step, detail) => log(detail ? `${step}: ${detail}` :
 
 /** A client for public data only (assets, relayer fees): no wallet needed. */
 async function publicClient(): Promise<ShieldClient> {
-  return ShieldClient.create(await protocolConfig(), loadEngine(), memoryStore(), await stacksFetch());
+  const stacks = await stacksAccess();
+  return ShieldClient.create(protocolConfig(stacks.baseUrl), loadEngine(), memoryStore(), stacks.fetch);
 }
 
-type Check = (op: Approval, client: ShieldClient, account: Account) => Promise<void>;
+type StacksAccess = { baseUrl: string; fetch: typeof fetch };
+type Check = (op: Approval, client: ShieldClient, account: Account, stacks: StacksAccess) => Promise<void>;
 
 /**
  * The client with the active aibtc account's shielded wallet open. There is no spending policy:
  * every operation is approved, after the optional `check` (deposits check the account's funds).
  */
-async function walletClient(check?: Check): Promise<{ client: ShieldClient; account: Account }> {
+async function walletClient(check?: Check): Promise<{ client: ShieldClient; account: Account; stacks: StacksAccess }> {
   const account = await getAccount();
   if (account.network !== NETWORK) throw configError(`the active wallet is on ${account.network}, but NETWORK is ${NETWORK}`, `Run with NETWORK=${account.network}, or switch wallets.`);
+  const stacks = await stacksAccess();
+  const cfg = protocolConfig(stacks.baseUrl);
   const root = process.env.TERLOS_HOME?.trim() || join(homedir(), ".aibtc", "terlos");
   const home = join(root, NETWORK, account.address);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   lockHome(home);
   const { words, sealer } = await deriveFromAccount(account);
-  const fetchImpl = await stacksFetch();
-  const client: ShieldClient = await ShieldClient.create(await protocolConfig(), loadEngine(), fileStore(home), fetchImpl, {
+  const client: ShieldClient = await ShieldClient.create(cfg, loadEngine(), fileStore(home), stacks.fetch, {
     sealer,
-    approve: async (op) => check?.(op, client, account),
+    approve: async (op) => check?.(op, client, account, stacks),
   });
   if ((await client.status()).vault === "none") {
     await client.createWallet(words, null, { name: "aibtc" });
@@ -333,70 +366,85 @@ async function walletClient(check?: Check): Promise<{ client: ShieldClient; acco
       await client.createWallet(words, null, { replace: true, name: "aibtc" }); // same words: history is kept
     }
   }
+  // Ctrl-C / SIGTERM: an operation in flight stops at its next safe point (nothing not yet sent is
+  // sent); with none in flight (syncing, reading, waking relayers) the command exits at once.
   let interrupts = 0;
   const onSignal = () => {
-    if (++interrupts > 1) process.exit(130);
-    if (client.cancel() > 0) log("cancelling: nothing that was not sent yet will be sent");
+    if (++interrupts > 1 || client.cancel() === 0) process.exit(130);
+    log("cancelling: nothing that was not sent yet will be sent");
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
-  return { client, account };
+  return { client, account, stacks };
 }
 
 // ---------------------------------------------------------------------------
 // Deposits: funds checked first, signed by the aibtc wallet, network fee capped
 // ---------------------------------------------------------------------------
 
-/** min(node estimate, 4) x 2 micro-STX per byte, at most `max` (testnet estimates have spiked 2,000x). */
+/**
+ * A deposit's network fee: 2 x min(node estimate, 4) micro-STX per byte, at most `max`.
+ * - The rate is capped at 4 on purpose: testnet estimates have spiked 2,000x, and a deposit is
+ *   ~260 KB, so an uncapped spike would cost hundreds of STX. TERLOS_MAX_TX_FEE caps the total.
+ * - `max` must cover 1 micro-STX per byte, the network's minimum relay fee; below that the
+ *   transaction would never be accepted.
+ */
 function depositFee(bytes: number, estimate: number | null, max: bigint): bigint {
-  const floor = BigInt(bytes);
-  if (max < floor) throw configError(`TERLOS_MAX_TX_FEE (${max} micro-STX) is below the ${floor} micro-STX this deposit needs at least`, "Raise TERLOS_MAX_TX_FEE (micro-STX).");
+  const minimum = BigInt(bytes);
+  if (max < minimum) throw configError(`TERLOS_MAX_TX_FEE (${max} micro-STX) is below the ${minimum} micro-STX minimum relay fee for this deposit`, "Raise TERLOS_MAX_TX_FEE (micro-STX).");
   const est = estimate !== null && Number.isFinite(estimate) && estimate > 0 ? Math.ceil(estimate) : 1;
   const fee = BigInt(bytes) * BigInt(Math.min(est, 4) * 2);
   return fee > max ? max : fee;
 }
 
-/**
- * Before proving (~20 s) and signing: the account must hold amount + protocol fee of the asset and
- * the smallest possible network fee in STX. Skipped (the node decides) if the API doesn't answer.
- */
-const checkDepositFunds =
-  (fetchImpl: typeof fetch): Check =>
-  async (op, client, account) => {
-    if (op.type !== "shield") return;
-    const a = byAsset(await client.assets(), op.asset);
-    if (!a) return;
-    let b: { stx: { balance: string; locked: string }; fungible_tokens?: Record<string, { balance: string }> };
-    try {
-      const r = await fetchImpl(`${client.cfg.stacksApi}/extended/v1/address/${account.address}/balances`);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      b = await r.json();
-    } catch (e) {
-      log(`could not check the account's balance first (${messageOf(e)}); the node will`);
-      return;
-    }
-    const max = maxTxFee();
-    const networkFee = DEPOSIT_MIN_BYTES * 2n < max ? DEPOSIT_MIN_BYTES * 2n : max;
-    const total = op.amount + (op.fee ?? 0n);
-    const stx = BigInt(b.stx.balance) - BigInt(b.stx.locked);
-    const needStx = (a.token ? 0n : total) + networkFee;
-    const token = a.token ? BigInt(Object.entries(b.fungible_tokens ?? {}).find(([k]) => k.startsWith(`${a.token}::`))?.[1].balance ?? "0") : null;
-    const stxView = byAsset(await client.assets(), null);
-    const short = [
-      ...(a.token && token !== null && token < total ? [{ asset: a.symbol, required: money(a, total), available: money(a, token) }] : []),
-      ...(stx < needStx ? [{ asset: "STX", required: money(stxView, needStx), available: money(stxView, stx) }] : []),
-    ];
-    if (short.length === 0) return;
-    const what = short.map((s) => `${s.required.formatted} (has ${s.available.formatted})`).join(" and ");
-    throw new AibtcError(
-      `${account.address} needs at least ${what}: the amount + protocol fee${a.token ? ` in ${a.symbol}` : ""}, and a network fee of at least ${money(stxView, networkFee).formatted}`,
-      "INSUFFICIENT_FUNDS",
-      { address: account.address, shortfall: short },
-      "Nothing was sent. Fund the wallet's Stacks account, or deposit less.",
-    );
-  };
+/** The node's fee estimate (micro-STX per byte), or null if it doesn't answer. */
+async function feeEstimate(stacks: StacksAccess): Promise<number | null> {
+  try {
+    const r = await stacks.fetch(`${stacks.baseUrl}/v2/fees/transfer`);
+    return r.ok ? Number(await r.json()) : null;
+  } catch {
+    return null;
+  }
+}
 
-function depositSigner(account: Account, cfg: ProtocolConfig, fetchImpl: typeof fetch): Signer {
+/**
+ * Before proving (~20 s) and signing: the account must hold amount + protocol fee of the asset, and
+ * in STX the network fee priced as the signer will price it (live estimate, deposit-sized
+ * transaction, same cap). The balance is read through src/lib; if it can't be read, the check is
+ * skipped and the node decides.
+ */
+const checkDepositFunds: Check = async (op, client, account, stacks) => {
+  if (op.type !== "shield") return;
+  const a = byAsset(await client.assets(), op.asset);
+  if (!a) return;
+  let b: Awaited<ReturnType<ReturnType<typeof getHiroApi>["getAccountBalances"]>>;
+  try {
+    b = await getHiroApi(NETWORK).getAccountBalances(account.address);
+  } catch (e) {
+    log(`could not check the account's balance first (${messageOf(e)}); the node will`);
+    return;
+  }
+  const networkFee = depositFee(DEPOSIT_TX_BYTES, await feeEstimate(stacks), maxTxFee());
+  const total = op.amount + (op.fee ?? 0n);
+  const stx = BigInt(b.stx.balance) - BigInt(b.stx.locked);
+  const needStx = (a.token ? 0n : total) + networkFee;
+  const token = a.token ? BigInt(Object.entries(b.fungible_tokens ?? {}).find(([k]) => k.startsWith(`${a.token}::`))?.[1].balance ?? "0") : null;
+  const stxView = byAsset(await client.assets(), null);
+  const short = [
+    ...(a.token && token !== null && token < total ? [{ asset: a.symbol, required: money(a, total), available: money(a, token) }] : []),
+    ...(stx < needStx ? [{ asset: "STX", required: money(stxView, needStx), available: money(stxView, stx) }] : []),
+  ];
+  if (short.length === 0) return;
+  const what = short.map((s) => `${s.required.formatted} (has ${s.available.formatted})`).join(" and ");
+  throw new AibtcError(
+    `${account.address} needs at least ${what}: the amount + protocol fee${a.token ? ` in ${a.symbol}` : ""}, and a network fee of about ${money(stxView, networkFee).formatted}`,
+    "INSUFFICIENT_FUNDS",
+    { address: account.address, shortfall: short },
+    "Nothing was sent. Fund the wallet's Stacks account, or deposit less.",
+  );
+};
+
+function depositSigner(account: Account, cfg: ProtocolConfig, stacks: StacksAccess): Signer {
   return {
     async signAndBroadcast(call: SignableCall): Promise<string> {
       if (call.network !== NETWORK) throw new Error(`refusing to sign a ${call.network} call on ${NETWORK}`);
@@ -419,14 +467,7 @@ function depositSigner(account: Account, cfg: ProtocolConfig, fetchImpl: typeof 
         postConditions,
       });
       const bytes = sized.serialize().length / 2;
-      let estimate: number | null = null;
-      try {
-        const r = await fetchImpl(`${cfg.stacksApi}/v2/fees/transfer`);
-        if (r.ok) estimate = Number(await r.json());
-      } catch {
-        // no estimate: the floor rate
-      }
-      const fee = depositFee(bytes, estimate, maxTxFee());
+      const fee = depositFee(bytes, await feeEstimate(stacks), maxTxFee());
       log(`deposit transaction ${(bytes / 1024).toFixed(1)} KB, network fee ${fee} micro-STX, from ${account.address}`);
       const r = await callContract(account, { contractAddress, contractName, functionName: call.functionName, functionArgs, postConditionMode: PostConditionMode.Deny, postConditions, fee });
       return r.txid;
@@ -481,7 +522,7 @@ function stacksPrincipal(text: string): string {
   const t = text.trim();
   const [address, name, ...rest] = t.split(".");
   const version = NETWORK === "mainnet" ? /^S[PM]/ : /^S[TN]/;
-  const okName = name === undefined || /^[a-zA-Z][a-zA-Z0-9-]{0,39}$/.test(name);
+  const okName = name === undefined || /^[a-zA-Z]([a-zA-Z0-9]|[-_]){0,127}$/.test(name); // Clarity contract names (as stacks.js)
   if (rest.length || !okName || !version.test(address) || !validateStacksAddress(address))
     throw invalid(`not a ${NETWORK} Stacks address: "${text}"`, `Use an ${NETWORK === "mainnet" ? "SP/SM" : "ST/SN"} address.`);
   return t;
@@ -503,13 +544,25 @@ async function historyView(client: ShieldClient, item: HistoryItem) {
   };
 }
 
+/** The history type each write subcommand records. */
+const HISTORY_TYPE: Record<string, HistoryItem["type"]> = {
+  deposit: "shield",
+  pay: "payment",
+  "send-note": "transfer",
+  split: "split",
+  merge: "merge",
+  withdraw: "withdraw",
+};
+
 /**
  * Runs one write operation. Success: its history entry. Failure after sending with the outcome
  * unknown: OUTCOME_PENDING (never retried: a retry with other notes could pay twice).
+ * The entry is the new one of this operation's type: a sync during the operation can also add
+ * `receive` entries (payments that arrived meanwhile), and those must not be reported.
  */
-async function operate(client: ShieldClient, operation: string, op: () => Promise<OpResult>) {
+async function operate(client: ShieldClient, operation: keyof typeof HISTORY_TYPE, op: () => Promise<OpResult>) {
   const before = new Set(client.history().map((h) => h.id));
-  const entry = () => client.history().find((h) => !before.has(h.id));
+  const entry = () => client.history().find((h) => !before.has(h.id) && h.type === HISTORY_TYPE[operation]);
   try {
     const r = await op();
     const item = entry();
@@ -544,19 +597,28 @@ program
 
 program
   .command("status")
-  .description("Network, Terlos services, and whether the private wallet is ready (with its addresses). Never fails on a locked wallet.")
+  .description("Network, Terlos services, and whether the private wallet is ready (with its addresses). Never fails: problems are reported in the output.")
   .action(
     run(async () => {
-      const cfg = await protocolConfig();
+      const problem = (e: unknown) => {
+        const err = classify(e);
+        return { ready: false, code: err.code, error: err.message, suggestion: err.suggestion };
+      };
+      let services: object;
+      try {
+        const cfg = protocolConfig((await stacksAccess()).baseUrl);
+        services = { ready: true, deployer: cfg.deployer, indexer: cfg.indexerUrl, relayers: cfg.relayerUrls, stacksApi: cfg.stacksApi };
+      } catch (e) {
+        return { network: NETWORK, services: problem(e), wallet: { ready: false, code: "CONFIG_ERROR", error: "see services", suggestion: "Fix the services setting first." } };
+      }
       let wallet: object;
       try {
         const { client, account } = await walletClient();
         wallet = { ready: true, stacksAddress: account.address, shieldedAddress: client.address() };
       } catch (e) {
-        const err = classify(e);
-        wallet = { ready: false, code: err.code, error: err.message, suggestion: err.suggestion };
+        wallet = problem(e);
       }
-      return { network: NETWORK, deployer: cfg.deployer, indexer: cfg.indexerUrl, relayers: cfg.relayerUrls, wallet };
+      return { network: NETWORK, services, wallet };
     }),
   );
 
@@ -675,10 +737,9 @@ program
   .action(
     run(async (opts: { amount: string; asset?: string }) => {
       const amount = baseUnits(opts.amount);
-      const fetchImpl = await stacksFetch();
-      const { client, account } = await walletClient(checkDepositFunds(fetchImpl));
+      const { client, account, stacks } = await walletClient(checkDepositFunds);
       const a = await assetNamed(client, opts.asset);
-      const signer = depositSigner(account, client.cfg, fetchImpl);
+      const signer = depositSigner(account, client.cfg, stacks);
       return { ...(await operate(client, "deposit", () => client.shield(amount, a.asset, account.address, signer, progress))), from: account.address };
     }),
   );

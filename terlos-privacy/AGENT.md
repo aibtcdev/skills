@@ -20,8 +20,9 @@ extra secret is involved.
 - Assets: STX, sBTC and USDCx (`get-assets`). The Zion pool's contracts: `SP2NY3DGSVNJFQCNQ4JSKYM433YDHJCPJ9M31DPC5.zion-stx`
   and `.zion-sip10`.
 - Deposits need the asset in the wallet's Stacks account (amount + protocol fee), plus about
-  0.5 STX for the network fee (a deposit transaction carries a ~250 KB proof). `deposit` checks
+  0.5 STX for the network fee (a deposit transaction carries a ~260 KB proof). `deposit` checks
   this before proving and fails with `INSUFFICIENT_FUNDS` if short.
+- `status` never fails: check `services.ready` and `wallet.ready` before acting.
 - Private operations need no public STX: their fees come out of the notes.
 
 ## Decision Logic
@@ -73,7 +74,7 @@ Errors carry `code` and `suggestion`. Act on `code`:
 | `LIMIT` | adjust the amount (`get-assets`), or try later |
 | `NOTE_NOT_FOUND` | run `get-notes` again and use a current id |
 | `NOTE_TOO_SMALL` | merge the note with another first |
-| `RELAYER_UNAVAILABLE`, `SERVICE_UNAVAILABLE` | nothing was sent: wait a minute and retry |
+| `RELAYER_UNAVAILABLE`, `SERVICE_UNAVAILABLE` | nothing was sent: wait a minute and retry. If relayers stay down for good, see "If the hosted relayers ever go away" in SKILL.md |
 | `REJECTED` | read the reason; check `get-notes` / `get-history` before trying again |
 | `BUSY` | wait for the running terlos-privacy command |
 | `INVALID_INPUT`, `CONFIG_ERROR` | fix the option or setting named in `error` |

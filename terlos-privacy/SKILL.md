@@ -113,14 +113,21 @@ use `send-note`.
 
 The hosted services sleep when idle, so the first command can take up to a minute.
 
+**If the hosted relayers ever go away, funds are not stuck.** The relayer is open source
+(`services/relayer` in the Terlos repository): anyone can run one, fund its account with STX for
+network fees, and point `TERLOS_RELAYER_URLS` at it. It needs the fee schedule signed by the
+protocol's fee admin: copy it from any relayer's `GET /v1/fees` and `POST` it to the new one
+(the signature is the authority, not the sender; schedules don't expire). The client accepts any
+relayer that serves that schedule and quotes within it.
+
 | Variable | Meaning |
 | --- | --- |
 | `TERLOS_INDEXER_URL`, `TERLOS_RELAYER_URLS` | other services (required on testnet) |
 | `TERLOS_MAX_TX_FEE` | most a deposit pays in network fees, micro-STX (default `1000000`) |
 | `TERLOS_HOME` | where private wallets are stored (default `~/.aibtc/terlos`) |
 
-The Stacks API URL and Hiro API key come from the aibtc settings (`settings` skill, or
-`HIRO_API_KEY`). The key is sent only to `*.hiro.so`, never to Terlos services.
+The Stacks API URL and Hiro API key come from the aibtc settings through `src/lib` (`settings`
+skill, or `HIRO_API_KEY`). The key goes only to that Stacks API, never to Terlos services.
 
 ## Subcommands
 
@@ -129,7 +136,8 @@ Read-only: `status`, `get-balance`, `get-notes`, `get-address`, `get-assets`, `g
 
 ### status
 
-Network, services, and whether the private wallet is ready. Never fails on a locked wallet.
+Network, services, and whether the private wallet is ready. Never fails: a missing setting, a
+locked wallet or a busy one is reported in the output.
 
 ```
 bun run terlos-privacy/terlos-privacy.ts status
@@ -139,14 +147,20 @@ Output:
 ```json
 {
   "network": "mainnet",
-  "deployer": "SP2NY3DGSVNJFQCNQ4JSKYM433YDHJCPJ9M31DPC5",
-  "indexer": "https://terlos-indexer-1-cq3l.onrender.com",
-  "relayers": ["https://terlos-relayer-1-mtou.onrender.com", "https://terlos-relayer-2-v7md.onrender.com"],
+  "services": {
+    "ready": true,
+    "deployer": "SP2NY3DGSVNJFQCNQ4JSKYM433YDHJCPJ9M31DPC5",
+    "indexer": "https://terlos-indexer-1-cq3l.onrender.com",
+    "relayers": ["https://terlos-relayer-1-mtou.onrender.com", "https://terlos-relayer-2-v7md.onrender.com"],
+    "stacksApi": "https://api.mainnet.hiro.so"
+  },
   "wallet": { "ready": true, "stacksAddress": "SP...", "shieldedAddress": "zsp1..." }
 }
 ```
 
-With a locked wallet: `"wallet": { "ready": false, "code": "WALLET_LOCKED", "error": "...", "suggestion": "..." }`.
+When something isn't ready, that part says why, as an error does:
+`"wallet": { "ready": false, "code": "WALLET_LOCKED", "error": "...", "suggestion": "..." }`
+(`BUSY` while another command holds the wallet; `CONFIG_ERROR` under `services`).
 
 ### get-balance
 
@@ -294,9 +308,10 @@ Output:
 
 Deposits from the active wallet's Stacks account into a new private note. The account pays
 amount + protocol fee (see `get-assets`), plus the network fee in STX. A deposit transaction is
-about 250 KB because it carries the proof, so its network fee is about 0.5 STX (capped by
-`TERLOS_MAX_TX_FEE`). The balance is checked before the proof is made: a short account fails
-fast with `INSUFFICIENT_FUNDS`, and nothing is sent.
+about 260 KB because it carries the proof, so its network fee is about 0.5 STX: 2 x the node's
+fee estimate per byte, the rate capped at 4, the total capped by `TERLOS_MAX_TX_FEE`. The
+balance is checked before the proof is made, against amount + protocol fee and the network fee
+priced the same way: a short account fails fast with `INSUFFICIENT_FUNDS`, and nothing is sent.
 
 ```
 bun run terlos-privacy/terlos-privacy.ts deposit --amount <base> [--asset <symbol>]
@@ -387,7 +402,7 @@ bun run terlos-privacy/terlos-privacy.ts withdraw --note <id> --recipient <SP...
 Options:
 - `--note` (required): note id from `get-notes`
 - `--recipient` (required): Stacks address (`SP…`/`SM…` mainnet, `ST…`/`SN…` testnet), or a
-  contract principal
+  contract principal (`SP….name`; names may contain `-` and `_`)
 
 ## Errors
 
@@ -419,8 +434,9 @@ code 1:
 
 - **Never retry an operation that is `pending`** (`OUTCOME_PENDING`): it may already be on chain,
   and a retry with other notes could pay twice. `get-history` resolves it on a later sync.
-- Only one terlos-privacy command runs at a time per wallet (lock file). Ctrl-C stops at the next safe
-  point: nothing not yet sent is sent.
+- Only one terlos-privacy command runs at a time per wallet (lock file). Ctrl-C stops an
+  operation in flight at its next safe point (nothing not yet sent is sent); with none in flight,
+  the command exits at once and releases the lock.
 - Proofs are made on this machine by the pinned WebAssembly prover and verified before they are
   sent. Relayers cannot change the recipient, amount or fee: they are bound in the proof.
 - Deposit and withdrawal amounts and addresses are public. Privacy comes from what happens
