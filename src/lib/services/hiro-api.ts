@@ -230,19 +230,6 @@ export interface NftEvent {
   block_height: number;
 }
 
-export interface BnsName {
-  name: string;
-  address: string;
-  blockchain: string;
-  expire_block: number;
-  grace_period: number;
-  last_txid: string;
-  resolver: string;
-  status: string;
-  zonefile: string;
-  zonefile_hash: string;
-}
-
 // BNS V2 API Types
 export interface BnsV2NameData {
   name_string: string;
@@ -704,37 +691,6 @@ export class HiroApiService {
 
   async getStackerInfo(address: string): Promise<unknown> {
     return this.fetch(`/extended/v1/address/${address}/stx_inbound`);
-  }
-
-  // ==========================================================================
-  // BNS Operations
-  // ==========================================================================
-
-  async getBnsNameInfo(name: string): Promise<BnsName> {
-    return this.fetch<BnsName>(`/v1/names/${name}`);
-  }
-
-  async getBnsNamesOwnedByAddress(
-    address: string
-  ): Promise<{ names: string[] }> {
-    return this.fetch(`/v1/addresses/stacks/${address}`);
-  }
-
-  async getBnsNamePrice(name: string): Promise<{ units: string; amount: string }> {
-    const [namespace] = name.split(".").reverse();
-    return this.fetch(`/v2/prices/names/${namespace}/${name}`);
-  }
-
-  async resolveBnsName(name: string): Promise<string | null> {
-    try {
-      const info = await this.getBnsNameInfo(name);
-      return info.address;
-    } catch (error) {
-      if (error instanceof Error && (error.message.includes("404") || error.message.includes("not found"))) {
-        return null;
-      }
-      throw error;
-    }
   }
 
   // ==========================================================================

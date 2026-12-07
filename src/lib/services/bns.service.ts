@@ -1,6 +1,6 @@
 import { ClarityValue, bufferCV, uintCV, stringUtf8CV, hexToCV, cvToJSON, tupleCV, principalCV, Pc } from "@stacks/transactions";
 import { asciiToBytes } from "@stacks/common";
-import { HiroApiService, getHiroApi, BnsName, getBnsV2Api, BnsV2ApiService } from "./hiro-api.js";
+import { HiroApiService, getHiroApi, getBnsV2Api, BnsV2ApiService } from "./hiro-api.js";
 import { getContracts, parseContractId, type Network } from "../config/index.js";
 import { callContract, type Account, type TransferResult } from "../transactions/builder.js";
 import { createStxPostCondition, createNftSendPostCondition } from "../transactions/post-conditions.js";
@@ -62,41 +62,22 @@ export class BnsService {
 
   /**
    * Lookup a BNS name and get the associated address
-   * Uses BNS V2 API for .btc names, falls back to Hiro API for other namespaces
+   * Resolved through the BNS V2 API, the source of truth for .btc names
    */
   async lookupName(name: string): Promise<BnsLookupResult | null> {
     const fullName = name.endsWith(".btc") ? name : `${name}.btc`;
-    const [baseName, namespace] = fullName.split(".");
 
-    // For .btc names, use BNS V2 API (where most names are registered)
-    if (namespace === "btc" || !namespace) {
-      try {
-        const info = await this.bnsV2.getNameInfo(fullName);
-        if (info.status === "active" && info.data.is_valid && !info.data.revoked) {
-          return {
-            name: fullName,
-            address: info.data.owner,
-            namespace: info.data.namespace_string || "btc",
-            expireBlock: parseInt(info.data.renewal_height, 10),
-          };
-        }
-        return null;
-      } catch (error) {
-        if (!isNotFoundError(error)) throw error;
-        // Name not found in BNS V2, try Hiro API as fallback (for legacy BNS V1 names)
-      }
-    }
-
-    // Fallback to Hiro API for other namespaces or legacy V1 names
     try {
-      const info = await this.hiro.getBnsNameInfo(fullName);
-      return {
-        name: fullName,
-        address: info.address,
-        namespace: namespace || "btc",
-        expireBlock: info.expire_block,
-        zonefile: info.zonefile,
-      };
+      const info = await this.bnsV2.getNameInfo(fullName);
+      if (info.status === "active" && info.data.is_valid && !info.data.revoked) {
+        return {
+          name: fullName,
+          address: info.data.owner,
+          namespace: info.data.namespace_string || "btc",
+          expireBlock: parseInt(info.data.renewal_height, 10),
+        };
+      }
+      return null;
     } catch (error) {
       if (!isNotFoundError(error)) throw error;
       return null;
@@ -105,30 +86,15 @@ export class BnsService {
 
   /**
    * Reverse lookup - get BNS names for an address
-   * Combines results from both BNS V2 and Hiro API (V1)
+   * Reads the BNS V2 API
    */
   async reverseLookup(address: string): Promise<string[]> {
     const allNames: string[] = [];
 
-    // Get names from BNS V2
     try {
       const v2Result = await this.bnsV2.getNamesOwnedByAddress(address);
       if (v2Result.names) {
         allNames.push(...v2Result.names.map(n => n.full_name));
-      }
-    } catch (error) {
-      if (!isNotFoundError(error)) throw error;
-    }
-
-    // Get names from Hiro API (BNS V1)
-    try {
-      const v1Result = await this.hiro.getBnsNamesOwnedByAddress(address);
-      if (v1Result.names) {
-        for (const name of v1Result.names) {
-          if (!allNames.includes(name)) {
-            allNames.push(name);
-          }
-        }
       }
     } catch (error) {
       if (!isNotFoundError(error)) throw error;
@@ -139,45 +105,22 @@ export class BnsService {
 
   /**
    * Get detailed info about a BNS name
-   * Uses BNS V2 API for .btc names, falls back to Hiro API
+   * Read from the BNS V2 API, the source of truth for .btc names
    */
   async getNameInfo(name: string): Promise<BnsNameInfo | null> {
     const fullName = name.endsWith(".btc") ? name : `${name}.btc`;
-    const [baseName, namespace] = fullName.split(".");
 
-    // For .btc names, try BNS V2 first
-    if (namespace === "btc" || !namespace) {
-      try {
-        const info = await this.bnsV2.getNameInfo(fullName);
-        if (info.data) {
-          return {
-            name: fullName,
-            namespace: info.data.namespace_string || "btc",
-            address: info.data.owner,
-            expireBlock: parseInt(info.data.renewal_height, 10),
-            gracePeriod: 0,
-            status: info.status,
-            lastTxId: "",
-          };
-        }
-      } catch (error) {
-        if (!isNotFoundError(error)) throw error;
-      }
-    }
-
-    // Fallback to Hiro API
     try {
-      const info = await this.hiro.getBnsNameInfo(fullName);
+      const info = await this.bnsV2.getNameInfo(fullName);
+      if (!info.data) return null;
       return {
         name: fullName,
-        namespace: namespace || "btc",
-        address: info.address,
-        expireBlock: info.expire_block,
-        gracePeriod: info.grace_period,
+        namespace: info.data.namespace_string || "btc",
+        address: info.data.owner,
+        expireBlock: parseInt(info.data.renewal_height, 10),
+        gracePeriod: 0,
         status: info.status,
-        zonefile: info.zonefile,
-        zonefileHash: info.zonefile_hash,
-        lastTxId: info.last_txid,
+        lastTxId: "",
       };
     } catch (error) {
       if (!isNotFoundError(error)) throw error;
@@ -187,32 +130,18 @@ export class BnsService {
 
   /**
    * Check if a BNS name is available for registration
-   * A name is available if it's not found in either BNS V2 or V1
+   * A name is available if BNS V2, the registrar `name-claim-fast` writes to,
+   * has no active registration for it
    */
   async checkAvailability(name: string): Promise<boolean> {
     const fullName = name.endsWith(".btc") ? name : `${name}.btc`;
 
-    // Check BNS V2 first (where most .btc names are registered)
     try {
-      const exists = await this.bnsV2.nameExists(fullName);
-      if (exists) {
-        return false; // Name is taken
-      }
+      return !(await this.bnsV2.nameExists(fullName));
     } catch (error) {
       if (!isNotFoundError(error)) throw error;
+      return true;
     }
-
-    // Also check Hiro API (BNS V1) for legacy names
-    try {
-      const info = await this.hiro.getBnsNameInfo(fullName);
-      if (info && info.address) {
-        return false; // Name is taken in V1
-      }
-    } catch (error) {
-      if (!isNotFoundError(error)) throw error;
-    }
-
-    return true;
   }
 
   /**
