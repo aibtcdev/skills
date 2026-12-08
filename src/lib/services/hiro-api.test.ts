@@ -17,7 +17,7 @@ describe("getStacksClient", () => {
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
       seen.push({
         path: req.url ?? "",
-        key: req.headers["x-hiro-api-key"] as string | undefined,
+        key: req.headers["x-api-key"] as string | undefined,
         accept: req.headers["accept"] as string | undefined,
       });
       res.end("{}");

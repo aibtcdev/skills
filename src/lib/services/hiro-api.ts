@@ -354,7 +354,7 @@ export class HiroApiService {
     const url = `${baseUrl}${path}`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(apiKey ? { "x-hiro-api-key": apiKey } : {}),
+      ...(apiKey ? { "x-api-key": apiKey } : {}),
       ...(options?.headers as Record<string, string>),
     };
     const response = await fetch(url, {
@@ -796,7 +796,7 @@ export async function getStacksClient(
     fetch: (url, init) => {
       if (!apiKey) return fetch(url, init);
       const headers = new Headers(init?.headers);
-      headers.set("x-hiro-api-key", apiKey);
+      headers.set("x-api-key", apiKey);
       return fetch(url, { ...init, headers });
     },
   };
