@@ -1,6 +1,6 @@
 {
-  "version": "0.45.1",
-  "generated": "2026-11-11T13:41:59.973Z",
+  "version": "0.45.2",
+  "generated": "2026-12-10T08:50:40.204Z",
   "skills": [
     {
       "name": "agent-lookup",
@@ -1378,6 +1378,39 @@
         "get_btc_transaction_status",
         "get_btc_address_txs"
       ],
+      "install": "bun install"
+    },
+    {
+      "name": "mia-fair-book",
+      "description": "MiamiCoin fair redemption book (CCIP-028) — sell MIA v2 for STX at or below par; the book pays cheapest offers first and burns the MIA. Read book state, quote and place/change/cancel offers, fuel the book from the swap vault, cross the book, and size an ALEX buy-and-redeem trade.",
+      "entry": "mia-fair-book/mia-fair-book.ts",
+      "arguments": [
+        "status",
+        "offers",
+        "my-offer",
+        "quote-offer",
+        "arb-quote",
+        "place-offer",
+        "change-offer",
+        "cancel-offer",
+        "fuel-book",
+        "cross-book",
+        "alex-buy"
+      ],
+      "requires": [
+        "wallet"
+      ],
+      "tags": [
+        "l2",
+        "defi",
+        "write",
+        "mainnet-only",
+        "requires-funds"
+      ],
+      "userInvocable": false,
+      "standalone": true,
+      "author": "friedger",
+      "authorAgent": "Claude Code",
       "install": "bun install"
     },
     {
