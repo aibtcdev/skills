@@ -288,6 +288,16 @@ function resolveAsk(s: BookState, amount: bigint, opts: { ask?: string; belowPar
   return askFor(s, amount, bps(opts.belowParBps, 0n));
 }
 
+/** Address for a read command: --address, else the unlocked wallet. */
+async function readAddress(address: string | undefined): Promise<string> {
+  if (address) return address;
+  try {
+    return await getWalletAddress();
+  } catch {
+    throw new Error("No wallet unlocked: pass --address SP... (or unlock a wallet)");
+  }
+}
+
 function explain(err: unknown): never {
   const msg = err instanceof Error ? err.message : String(err);
   const code = msg.match(/u\d{4,5}/)?.[0];
@@ -494,7 +504,8 @@ program
       const sim = simulateCross(s, s.offers, s.bookUstx);
       const simFueled = simulateCross(s, s.offers, s.bookUstx + s.vaultPendingUstx);
       const hints: string[] = [];
-      if (!active) hints.push("Book not active: place-offer and cross-book fail until CCIP-028 is executed (or the DAO unpauses).");
+      if (s.par === 0n) hints.push("Par not set: place-offer and cross-book fail (u15011) until CCIP-028 is executed.");
+      if (s.paused) hints.push("Book paused by the DAO: place-offer, change-offer and cross-book fail (u15007); cancel-offer still works.");
       if (active && s.vaultPendingUstx > 0n) hints.push("Vault holds STX for the book: fuel-book moves it (anyone may call).");
       if (active && sim.acquiredMia > 0n) hints.push("cross-book would fill offers now (anyone may call).");
       if (active && sim.acquiredMia === 0n && simFueled.acquiredMia > 0n) hints.push("fuel-book, then cross-book, would fill offers.");
@@ -565,7 +576,7 @@ program
   .action(async (opts: { address?: string }) => {
     try {
       requireMainnet();
-      const who = opts.address ?? (await getWalletAddress());
+      const who = await readAddress(opts.address);
       const s = await readBook();
       const o = s.offers.find((x) => x.owner === who) ?? null;
       const sim = simulateCross(s, s.offers, s.bookUstx + s.vaultPendingUstx);
@@ -593,7 +604,7 @@ program
   .action(async (opts: { amount: string; ask?: string; belowParBps?: string; address?: string }) => {
     try {
       requireMainnet();
-      const who = opts.address ?? (await getWalletAddress());
+      const who = await readAddress(opts.address);
       const s = await readBook();
       const amount = toMicro(opts.amount);
       const ask = resolveAsk(s, amount, opts);
@@ -630,7 +641,7 @@ program
   .action(async (opts: { maxStx?: string; belowParBps?: string; address?: string }) => {
     try {
       requireMainnet();
-      const who = opts.address ?? (await getWalletAddress());
+      const who = await readAddress(opts.address);
       const [s, pool, wallet, blocked] = await Promise.all([
         readBook(),
         readPool(),

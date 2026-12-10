@@ -58,7 +58,10 @@ STX (`--amount 10000`, `--ask 20.4`). Output amounts are decimal strings.
 NETWORK=mainnet bun run mia-fair-book/mia-fair-book.ts <subcommand> [options]
 ```
 
-## Read subcommands (no wallet needed with `--address`)
+## Read subcommands (no wallet needed)
+
+`my-offer`, `quote-offer` and `arb-quote` read one address: pass `--address SP...`,
+or they use the unlocked wallet. Without either they stop with `No wallet unlocked`.
 
 ### status
 
@@ -106,13 +109,15 @@ bun run mia-fair-book/mia-fair-book.ts quote-offer --amount 50000 [--ask 100 | -
 Sizes a buy-and-redeem trade: buy MIA on ALEX and offer it to the book. It finds
 the largest STX spend whose MIA the current budget can pay in full, after the
 offers priced at or below yours. Within that size, it picks the spend with the
-highest profit, re-quotes it on-chain and prints `steps` to run.
+highest profit, re-quotes it on-chain and prints `steps` to run. It needs an
+address for the wallet balance and the ALEX blocklist check: pass `--address`,
+or unlock a wallet.
 
 `--below-par-bps` defaults to 1. An offer 1 bp under par goes ahead of every
 offer at exactly par, at a cost of 0.01%.
 
 ```
-bun run mia-fair-book/mia-fair-book.ts arb-quote [--max-stx 5000] [--below-par-bps 1]
+bun run mia-fair-book/mia-fair-book.ts arb-quote [--max-stx 5000] [--below-par-bps 1] [--address SP...]
 ```
 
 ## Write subcommands (wallet must be unlocked)
