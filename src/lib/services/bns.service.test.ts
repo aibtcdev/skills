@@ -61,4 +61,19 @@ describe("BnsService name checks use only the BNS V2 API", () => {
     expect(await svc.getNameInfo("zzqqxx991337")).toBeNull();
     expect(await svc.reverseLookup("SP3BB8XZ049ECNX2VRAFPD67SQRXGVZX0TM9MS2S0")).toEqual([]);
   });
+  test("a name in its grace period is not available (claim would abort u118)", async () => {
+    mockFetch(200, { ...ACTIVE, status: "grace-period", data: { ...ACTIVE.data, is_valid: false } });
+    expect(await new BnsService("mainnet").checkAvailability("satoshi")).toBe(false);
+  });
+
+  test("testnet reads the testnet BNS V2 API", async () => {
+    mockFetch(404, { error: "Name not found" });
+    const svc = new BnsService("testnet");
+    await svc.checkAvailability("satoshi");
+    await svc.reverseLookup("ST1X472B4KW3ZT6Y070S1CCWGAPTS4805SCT6P4WG");
+    expect(calls).toEqual([
+      "https://api.bnsv2.com/testnet/names/satoshi.btc",
+      "https://api.bnsv2.com/testnet/names/address/ST1X472B4KW3ZT6Y070S1CCWGAPTS4805SCT6P4WG/valid",
+    ]);
+  });
 });

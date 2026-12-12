@@ -791,11 +791,16 @@ export async function getTransactionStatus(
 
 const BNSV2_API_URL = "https://api.bnsv2.com";
 
+/** BNS V2 serves testnet under the same paths with a /testnet prefix. */
+function bnsV2BaseUrl(network: Network): string {
+  return network === "mainnet" ? BNSV2_API_URL : `${BNSV2_API_URL}/testnet`;
+}
+
 export class BnsV2ApiService {
   private baseUrl: string;
 
-  constructor() {
-    this.baseUrl = BNSV2_API_URL;
+  constructor(readonly network: Network = "mainnet") {
+    this.baseUrl = bnsV2BaseUrl(network);
   }
 
   private async fetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -832,12 +837,17 @@ export class BnsV2ApiService {
   }
 
   /**
-   * Check if a name exists (is registered)
+   * Check if a name has any record on BNS V2, whatever its status.
+   *
+   * A record in its grace period, expired-but-unreleased, or marked invalid is
+   * still held on-chain: BNS-V2 `name-claim-fast` asserts `(is-none name-props)`
+   * and aborts with ERR-NAME-NOT-AVAILABLE (u118) for it. Only a 404 means the
+   * name can be claimed.
    */
   async nameExists(name: string): Promise<boolean> {
     try {
-      const info = await this.getNameInfo(name);
-      return info.status === "active" && info.data.is_valid && !info.data.revoked;
+      await this.getNameInfo(name);
+      return true;
     } catch (error) {
       if (error instanceof Error && error.message.includes("404")) {
         return false;
@@ -868,12 +878,9 @@ export class BnsV2ApiService {
   }
 }
 
-// BNS V2 singleton
-let _bnsV2ApiInstance: BnsV2ApiService | null = null;
+// BNS V2 singletons, one per network
+const _bnsV2ApiInstances: Partial<Record<Network, BnsV2ApiService>> = {};
 
-export function getBnsV2Api(): BnsV2ApiService {
-  if (!_bnsV2ApiInstance) {
-    _bnsV2ApiInstance = new BnsV2ApiService();
-  }
-  return _bnsV2ApiInstance;
+export function getBnsV2Api(network: Network = "mainnet"): BnsV2ApiService {
+  return (_bnsV2ApiInstances[network] ??= new BnsV2ApiService(network));
 }

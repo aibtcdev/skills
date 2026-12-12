@@ -56,7 +56,7 @@ export class BnsService {
 
   constructor(private network: Network) {
     this.hiro = getHiroApi(network);
-    this.bnsV2 = getBnsV2Api();
+    this.bnsV2 = getBnsV2Api(network);
     this.contracts = getContracts(network);
   }
 
@@ -130,8 +130,9 @@ export class BnsService {
 
   /**
    * Check if a BNS name is available for registration
-   * A name is available if BNS V2, the registrar `name-claim-fast` writes to,
-   * has no active registration for it
+   * A name is available only if BNS V2, the registrar `name-claim-fast` writes
+   * to, has no record of it at all (404). A record in its grace period or
+   * otherwise not active is still held, and a claim on it aborts (u118).
    */
   async checkAvailability(name: string): Promise<boolean> {
     const fullName = name.endsWith(".btc") ? name : `${name}.btc`;
