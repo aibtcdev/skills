@@ -333,6 +333,68 @@ export interface TokenMetadata {
 }
 
 // ============================================================================
+// Hiro API key handling
+// ============================================================================
+
+/**
+ * True when `url` points at Hiro (hiro.so or a subdomain). The key is only
+ * sent there: a custom Stacks API URL (set-stacks-api-url) may be a third-party
+ * node or proxy that would log a generic x-api-key or reject it as its own.
+ */
+export function isHiroHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "hiro.so" || host.endsWith(".hiro.so");
+  } catch {
+    return false;
+  }
+}
+
+let warnedRejectedKey = false;
+
+/**
+ * fetch() with the Hiro API key in the `x-api-key` header, the header Hiro
+ * reads (https://docs.hiro.so/resources/guides/api-keys).
+ *
+ * Hiro answers 403 to an invalid key. Before the header was fixed a stale or
+ * mistyped key was ignored and calls worked on the anonymous limit, so on a
+ * 403 we retry once without the key (keeping that behavior) and warn once,
+ * naming where the key comes from. If the retry fails too, the original 403
+ * response is returned.
+ */
+async function fetchWithHiroKey(
+  url: string,
+  init: RequestInit | undefined,
+  apiKey: string,
+  sendKey: boolean = isHiroHost(url),
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  if (!apiKey || !sendKey) return fetchImpl(url, init);
+  const headers = new Headers(init?.headers);
+  headers.set("x-api-key", apiKey);
+  const response = await fetchImpl(url, { ...init, headers });
+  if (response.status !== 403) return response;
+
+  const retry = await fetchImpl(url, init);
+  if (!retry.ok) return response;
+  if (!warnedRejectedKey) {
+    warnedRejectedKey = true;
+    console.error(
+      "Warning: Hiro rejected the configured API key (403 Forbidden); continuing without it on the anonymous rate limit. " +
+        "Fix or remove the key: run `settings delete-hiro-api-key` or correct HIRO_API_KEY."
+    );
+  }
+  return retry;
+}
+
+export const _testing = {
+  fetchWithHiroKey,
+  resetRejectedKeyWarning: () => {
+    warnedRejectedKey = false;
+  },
+};
+
+// ============================================================================
 // Hiro API Service
 // ============================================================================
 
@@ -354,13 +416,9 @@ export class HiroApiService {
     const url = `${baseUrl}${path}`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(apiKey ? { "x-api-key": apiKey } : {}),
       ...(options?.headers as Record<string, string>),
     };
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
+    const response = await fetchWithHiroKey(url, { ...options, headers }, apiKey);
 
     if (!response.ok) {
       if (response.status === 429) {
@@ -793,12 +851,7 @@ export async function getStacksClient(
   const apiKey = (await getHiroApiKey()) || process.env.HIRO_API_KEY || "";
   return {
     baseUrl,
-    fetch: (url, init) => {
-      if (!apiKey) return fetch(url, init);
-      const headers = new Headers(init?.headers);
-      headers.set("x-api-key", apiKey);
-      return fetch(url, { ...init, headers });
-    },
+    fetch: (url, init) => fetchWithHiroKey(url, init, apiKey),
   };
 }
 
