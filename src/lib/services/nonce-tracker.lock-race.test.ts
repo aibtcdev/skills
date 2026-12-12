@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { rmSync, existsSync, utimesSync } from "node:fs";
+import { rmSync, existsSync, utimesSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { _testing } from "./nonce-tracker.js";
@@ -94,5 +94,46 @@ describe("nonce file lock", () => {
     expect(typeof stop).toBe("function");
     expect(existsSync(LOCK)).toBe(true);
     stop();
+  });
+  test("a lock with no pid file is reclaimed once stale", async () => {
+    // A crash (or a failed pid write) between mkdir and writeFileSync leaves
+    // an empty lock directory: it must not block every caller forever.
+    mkdirSync(LOCK, { recursive: true });
+    ageLock(_testing.LOCK_STALE_MS + 5_000);
+    expect(_testing.lockHolderAlive()).toBeUndefined();
+    expect(_testing.canReclaimLock()).toBe(true);
+
+    let entered = false;
+    await _testing.withLock(async () => {
+      entered = true;
+    });
+    expect(entered).toBe(true);
+  });
+
+  test("a fresh lock with no pid file yet is not reclaimed", () => {
+    // The window between mkdir and the pid write of a live acquirer.
+    mkdirSync(LOCK, { recursive: true });
+    expect(_testing.canReclaimLock()).toBe(false);
+  });
+
+  test("a pid owned by another user (EPERM) counts as alive", () => {
+    if (process.getuid?.() === 0) return; // root can signal pid 1
+    mkdirSync(LOCK, { recursive: true });
+    writeFileSync(path.join(LOCK, "pid"), "1");
+    ageLock(_testing.LOCK_STALE_MS + 5_000);
+    expect(_testing.lockHolderAlive()).toBe(true);
+    expect(_testing.canReclaimLock()).toBe(false);
+  });
+
+  test("a live pid past LOCK_ABANDONED_MS is reclaimed (pid reuse)", () => {
+    // A crashed holder whose pid now belongs to an unrelated live process.
+    // A real holder heartbeats, so its lock never gets this old.
+    mkdirSync(LOCK, { recursive: true });
+    writeFileSync(path.join(LOCK, "pid"), String(process.ppid));
+    ageLock(_testing.LOCK_STALE_MS + 5_000);
+    expect(_testing.lockHolderAlive()).toBe(true);
+    expect(_testing.canReclaimLock()).toBe(false);
+    ageLock(_testing.LOCK_ABANDONED_MS + 5_000);
+    expect(_testing.canReclaimLock()).toBe(true);
   });
 });

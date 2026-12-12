@@ -127,6 +127,14 @@ const MAX_ADDRESSES = 100;
 /** Lock timeout: stale locks older than this are force-removed. */
 const LOCK_STALE_MS = 30_000;
 
+/**
+ * Hard ceiling: a lock untouched for this long is abandoned whatever its pid
+ * says. A live holder's heartbeat refreshes the mtime every LOCK_STALE_MS / 3,
+ * so only a dead holder (or one whose pid was reused by an unrelated process)
+ * leaves a lock this old.
+ */
+const LOCK_ABANDONED_MS = 10 * LOCK_STALE_MS;
+
 /** Max retries to acquire file lock. */
 const LOCK_MAX_RETRIES = 6;
 
@@ -168,6 +176,8 @@ function lockHolderAlive(): boolean | undefined {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return false;
+    // EPERM: the process exists but belongs to another user.
+    if (code === "EPERM") return true;
     return undefined;
   }
 }
@@ -204,13 +214,36 @@ function releaseLockDir(): void {
   }
 }
 
-function isLockStale(): boolean {
+/** Milliseconds since the lock directory was last touched, or null if it is gone. */
+function lockAgeMs(): number | null {
   try {
-    const stat = statSync(LOCK_DIR);
-    return Date.now() - stat.mtimeMs > LOCK_STALE_MS;
+    return Date.now() - statSync(LOCK_DIR).mtimeMs;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isLockStale(): boolean {
+  const age = lockAgeMs();
+  return age !== null && age > LOCK_STALE_MS;
+}
+
+/**
+ * May a waiting caller remove the current lock?
+ *
+ * - Not stale (heartbeat or a fresh acquire touched it recently): never.
+ * - Holder known dead: yes.
+ * - Holder unknown (no or unreadable pid file, e.g. a crash between mkdir and
+ *   the pid write): fall back to the mtime rule, as before this guard existed.
+ * - Holder reported alive: only past LOCK_ABANDONED_MS, because a live holder
+ *   heartbeats and the pid may have been reused by an unrelated process.
+ */
+function canReclaimLock(): boolean {
+  const age = lockAgeMs();
+  if (age === null || age <= LOCK_STALE_MS) return false;
+  const alive = lockHolderAlive();
+  if (alive !== true) return true;
+  return age > LOCK_ABANDONED_MS;
 }
 
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -227,7 +260,7 @@ async function withLock<T>(fn: () => Promise<T>): Promise<T> {
     // Only reclaim a lock when its holder is gone. A live holder whose critical
     // section merely outlasted LOCK_STALE_MS must never be evicted: doing so
     // breaks mutual exclusion and hands two callers the same nonce.
-    if (isLockStale() && lockHolderAlive() === false) {
+    if (canReclaimLock()) {
       releaseLockDir();
       continue;
     }
@@ -534,11 +567,13 @@ export async function reloadFromDisk(): Promise<void> {
 export const _testing = {
   STALE_NONCE_MS,
   LOCK_STALE_MS,
+  LOCK_ABANDONED_MS,
   LOCK_DIR,
   tryAcquireLock,
   releaseLockDir,
   isLockStale,
   lockHolderAlive,
+  canReclaimLock,
   startLockHeartbeat,
   withLock,
   MAX_PENDING_LOG,
