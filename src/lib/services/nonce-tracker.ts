@@ -30,6 +30,7 @@ import {
   renameSync,
   statSync,
   unlinkSync,
+  utimesSync,
 } from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -105,7 +106,7 @@ export type FailureKind = "broadcast" | "rejected";
 
 const DEFAULT_STORAGE_DIR = path.join(os.homedir(), ".aibtc");
 const DEFAULT_NONCE_STATE_FILE = path.join(DEFAULT_STORAGE_DIR, "nonce-state.json");
-const LOCK_DIR = path.join(DEFAULT_STORAGE_DIR, "nonce-state.lock");
+let LOCK_DIR = path.join(DEFAULT_STORAGE_DIR, "nonce-state.lock");
 
 /** Mutable path — overridable via _testing.setStateFilePath() for test isolation. */
 let NONCE_STATE_FILE = DEFAULT_NONCE_STATE_FILE;
@@ -126,6 +127,14 @@ const MAX_ADDRESSES = 100;
 /** Lock timeout: stale locks older than this are force-removed. */
 const LOCK_STALE_MS = 30_000;
 
+/**
+ * Hard ceiling: a lock untouched for this long is abandoned whatever its pid
+ * says. A live holder's heartbeat refreshes the mtime every LOCK_STALE_MS / 3,
+ * so only a dead holder (or one whose pid was reused by an unrelated process)
+ * leaves a lock this old.
+ */
+const LOCK_ABANDONED_MS = 10 * LOCK_STALE_MS;
+
 /** Max retries to acquire file lock. */
 const LOCK_MAX_RETRIES = 6;
 
@@ -138,8 +147,9 @@ const LOCK_RETRY_DELAY_MS = 500;
 
 function tryAcquireLock(): boolean {
   try {
-    if (!existsSync(DEFAULT_STORAGE_DIR)) {
-      mkdirSync(DEFAULT_STORAGE_DIR, { recursive: true });
+    const lockParent = path.dirname(LOCK_DIR);
+    if (!existsSync(lockParent)) {
+      mkdirSync(lockParent, { recursive: true });
     }
     mkdirSync(LOCK_DIR);
     writeFileSync(path.resolve(LOCK_DIR, "pid"), process.pid.toString());
@@ -147,6 +157,51 @@ function tryAcquireLock(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Is the pid recorded in the lock directory still running?
+ *
+ * Returns undefined when the pid cannot be read, so the caller can fall back
+ * to the mtime heuristic instead of stealing a lock it cannot judge.
+ */
+function lockHolderAlive(): boolean | undefined {
+  try {
+    const raw = readFileSync(path.resolve(LOCK_DIR, "pid"), "utf8").trim();
+    const pid = Number.parseInt(raw, 10);
+    if (!Number.isInteger(pid) || pid <= 0) return undefined;
+    // Signal 0 probes existence without delivering anything.
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return false;
+    // EPERM: the process exists but belongs to another user.
+    if (code === "EPERM") return true;
+    return undefined;
+  }
+}
+
+/**
+ * Refresh the lock directory mtime while the critical section is held.
+ *
+ * The lock is judged stale purely by mtime, but holding it does not touch the
+ * directory, so any critical section longer than LOCK_STALE_MS looked
+ * abandoned and could be force-removed by a second process. That let two
+ * holders read the same state file and draw the same nonce.
+ */
+function startLockHeartbeat(): () => void {
+  const timer = setInterval(() => {
+    try {
+      const now = new Date();
+      utimesSync(LOCK_DIR, now, now);
+    } catch {
+      // Lock already released; the clearInterval in the caller handles it.
+    }
+  }, Math.max(1000, Math.floor(LOCK_STALE_MS / 3)));
+  // Never keep the process alive just to heartbeat a lock.
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 function releaseLockDir(): void {
@@ -159,25 +214,53 @@ function releaseLockDir(): void {
   }
 }
 
-function isLockStale(): boolean {
+/** Milliseconds since the lock directory was last touched, or null if it is gone. */
+function lockAgeMs(): number | null {
   try {
-    const stat = statSync(LOCK_DIR);
-    return Date.now() - stat.mtimeMs > LOCK_STALE_MS;
+    return Date.now() - statSync(LOCK_DIR).mtimeMs;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isLockStale(): boolean {
+  const age = lockAgeMs();
+  return age !== null && age > LOCK_STALE_MS;
+}
+
+/**
+ * May a waiting caller remove the current lock?
+ *
+ * - Not stale (heartbeat or a fresh acquire touched it recently): never.
+ * - Holder known dead: yes.
+ * - Holder unknown (no or unreadable pid file, e.g. a crash between mkdir and
+ *   the pid write): fall back to the mtime rule, as before this guard existed.
+ * - Holder reported alive: only past LOCK_ABANDONED_MS, because a live holder
+ *   heartbeats and the pid may have been reused by an unrelated process.
+ */
+function canReclaimLock(): boolean {
+  const age = lockAgeMs();
+  if (age === null || age <= LOCK_STALE_MS) return false;
+  const alive = lockHolderAlive();
+  if (alive !== true) return true;
+  return age > LOCK_ABANDONED_MS;
 }
 
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < LOCK_MAX_RETRIES; attempt++) {
     if (tryAcquireLock()) {
+      const stopHeartbeat = startLockHeartbeat();
       try {
         return await fn();
       } finally {
+        stopHeartbeat();
         releaseLockDir();
       }
     }
-    if (isLockStale()) {
+    // Only reclaim a lock when its holder is gone. A live holder whose critical
+    // section merely outlasted LOCK_STALE_MS must never be evicted: doing so
+    // breaks mutual exclusion and hands two callers the same nonce.
+    if (canReclaimLock()) {
       releaseLockDir();
       continue;
     }
@@ -483,6 +566,16 @@ export async function reloadFromDisk(): Promise<void> {
 
 export const _testing = {
   STALE_NONCE_MS,
+  LOCK_STALE_MS,
+  LOCK_ABANDONED_MS,
+  LOCK_DIR,
+  tryAcquireLock,
+  releaseLockDir,
+  isLockStale,
+  lockHolderAlive,
+  canReclaimLock,
+  startLockHeartbeat,
+  withLock,
   MAX_PENDING_LOG,
   MAX_ADDRESSES,
   get NONCE_STATE_FILE() {
@@ -493,6 +586,12 @@ export const _testing = {
   },
   resetStateFilePath(): void {
     NONCE_STATE_FILE = DEFAULT_NONCE_STATE_FILE;
+  },
+  setLockDir(lockDir: string): void {
+    LOCK_DIR = lockDir;
+  },
+  resetLockDir(): void {
+    LOCK_DIR = path.join(DEFAULT_STORAGE_DIR, "nonce-state.lock");
   },
   clearMemory(): void {
     // No-op: no in-memory cache with file-lock model
