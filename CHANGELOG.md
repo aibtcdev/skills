@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.45.3](https://github.com/aibtcdev/skills/compare/skills-v0.45.2...skills-v0.45.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **bns:** check name availability against BNS V2 only; drop retired Hiro /v1/names calls ([#514](https://github.com/aibtcdev/skills/issues/514)) ([27e8347](https://github.com/aibtcdev/skills/commit/27e834778af47d9b5fa3bcce8c2f269fdb7d6c49))
+* **nonce:** stop evicting a live lock holder after LOCK_STALE_MS ([#496](https://github.com/aibtcdev/skills/issues/496)) ([fd01684](https://github.com/aibtcdev/skills/commit/fd016840aa82fbb0cf44b8f40d9c3c1eacccf6b8))
+* **stacks-alpha-engine:** a one sided HODLMM holding is not "deploy now" ([#415](https://github.com/aibtcdev/skills/issues/415)) ([eae5ca4](https://github.com/aibtcdev/skills/commit/eae5ca4abe94ea8c0383c39d5a71813ec7702d0a))
+
 ## [0.45.2](https://github.com/aibtcdev/skills/compare/skills-v0.45.1...skills-v0.45.2) (2026-11-11)
 
 
