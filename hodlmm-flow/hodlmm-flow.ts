@@ -226,7 +226,7 @@ let hiroApiKey: string | undefined;
 
 function hiroHeaders(): Record<string, string> {
   const h: Record<string, string> = { Accept: "application/json" };
-  if (hiroApiKey) h["x-hiro-api-key"] = hiroApiKey;
+  if (hiroApiKey) h["x-api-key"] = hiroApiKey;
   return h;
 }
 
