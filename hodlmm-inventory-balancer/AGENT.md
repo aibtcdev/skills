@@ -51,6 +51,6 @@ The `run` command will refuse and emit `status: "blocked"` when any of the follo
 
 ## On success
 
-- Confirm both tx ids via Hiro (`curl https://api.hiro.so/extended/v1/tx/0x<HASH> | jq .tx_status`). `success`, not `abort_by_post_condition`.
+- Confirm both tx ids via Hiro (`curl https://api.hiro.so/extended/v3/transactions/0x<HASH> | jq .status`). `success`, not `abort_by_post_condition`.
 - Clear the state marker only after the redeploy confirms (or after a successful swap-only cycle when `--skip-redeploy` is set — in that case the marker stays until resumption closes it).
 - Record the cycle in structured JSON for any downstream portfolio tracker.
