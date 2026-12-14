@@ -19,6 +19,7 @@
         "@stacks/network": "^7.6.0",
         "@stacks/transactions": "^7.6.0",
         "@stacks/wallet-sdk": "^7.2.0",
+        "@terlos/stacks-client": "0.6.0",
         "alex-sdk": "^3.2.1",
         "axios": "^1.13.2",
         "commander": "^12.0.0",
@@ -90,6 +91,16 @@
 
     "@stencil/core": ["@stencil/core@2.22.3", "", { "bin": { "stencil": "bin/stencil" } }, "sha512-kmVA0M/HojwsfkeHsifvHVIYe4l5tin7J5+DLgtl8h6WWfiMClND5K3ifCXXI2ETDNKiEk21p6jql3Fx9o2rng=="],
 
+    "@terlos/stacks-client": ["@terlos/stacks-client@0.6.0", "", { "dependencies": { "@stacks/transactions": "7.5.0", "@terlos/stacks-pay": "0.6.0", "@terlos/stacks-sdk": "0.6.0", "@terlos/stacks-wallet": "0.6.0", "comlink": "4.4.2" } }, "sha512-KDZQ/XT+U7byOwDi16aNmNqNeR26nZ6DsHNdrG5617Br9ce5m4s9weTup97+h5wZRIzNn5SgnTG8X6BHhweR/w=="],
+
+    "@terlos/stacks-pay": ["@terlos/stacks-pay@0.6.0", "", { "dependencies": { "@noble/curves": "2.4.0", "@stacks/transactions": "7.5.0", "@terlos/stacks-sdk": "0.6.0", "@terlos/stacks-wallet": "0.6.0", "@terlos/stark": "0.6.0" } }, "sha512-ryLseYP2PT7emnozH/dHP7fg49LAYcOFSiUtXbtmeSnGcmOJ7z3RHKn1fvCyMQALH+94U28Fq8/kb9VTouIgAw=="],
+
+    "@terlos/stacks-sdk": ["@terlos/stacks-sdk@0.6.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@stacks/transactions": "7.5.0", "@terlos/stark": "0.6.0" } }, "sha512-5t31+uG10GP5swCK5p38kOILP2rNf/pW6b8ACVncVFh5YwMf0woCr+ar6JPiI8h1wtjW7Ju2CU7AcqdjeHSZxQ=="],
+
+    "@terlos/stacks-wallet": ["@terlos/stacks-wallet@0.6.0", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0", "@scure/base": "2.4.0", "@scure/bip39": "2.4.0", "@stacks/wallet-sdk": "7.6.0", "@terlos/stacks-sdk": "0.6.0", "@terlos/stark": "0.6.0" } }, "sha512-Aif8i+kEvb3oOqCMyUyBiDzeFiPetTvSXJUKJPZhw4bsSD+1TFTWgPTNelbzWTANWs/T3eFHMeE1p/dHp1IWsg=="],
+
+    "@terlos/stark": ["@terlos/stark@0.6.0", "", {}, "sha512-pPug+zBdp75Q2O41IUAFJt1V5R9M9G0ot2gz60B82ScHz2w9zp1yBfASIQpM972Ni3s03iuhiajOhmqT5aCE0Q=="],
+
     "@types/bn.js": ["@types/bn.js@5.2.0", "", { "dependencies": { "@types/node": "*" } }, "sha512-DLbJ1BPqxvQhIGbeu8VbUC1DiAiahHtAYvA0ZEAa4P31F7IaArc8z3C3BRQdWX4mtLQuABG4yzp76ZrS02Ui1Q=="],
 
     "@types/bun": ["@types/bun@1.3.9", "", { "dependencies": { "bun-types": "1.3.9" } }, "sha512-KQ571yULOdWJiMH+RIWIOZ7B2RXQGpL1YQrBtLIV3FqDcCu6FsbFUBwhdKUlCKUpS3PJDsHlJ1QKlpxoVR+xtw=="],
@@ -131,6 +142,8 @@
     "color-name": ["color-name@1.1.4", "", {}, "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA=="],
 
     "combined-stream": ["combined-stream@1.0.8", "", { "dependencies": { "delayed-stream": "~1.0.0" } }, "sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg=="],
+
+    "comlink": ["comlink@4.4.2", "", {}, "sha512-OxGdvBmJuNKSCMO4NTl1L47VRp6xn2wG4F/2hYzB6tiCb709otOxtEYCSvK80PtjODfXXZu8ds+Nw5kVCjqd2g=="],
 
     "commander": ["commander@12.1.0", "", {}, "sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA=="],
 
@@ -272,6 +285,28 @@
 
     "@stacks/wallet-sdk/@scure/bip39": ["@scure/bip39@1.1.0", "", { "dependencies": { "@noble/hashes": "~1.1.1", "@scure/base": "~1.1.0" } }, "sha512-pwrPOS16VeTKg98dYXQyIjJEcWfz7/1YJIwxUEPFfQPtc86Ym/1sVgQ2RLoD43AazMk2l/unK4ITySSpW2+82w=="],
 
+    "@terlos/stacks-client/@stacks/transactions": ["@stacks/transactions@7.5.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@stacks/common": "^7.5.0", "@stacks/network": "^7.5.0", "c32check": "^2.0.0", "lodash.clonedeep": "^4.5.0" } }, "sha512-PhKe8ZIaVWvTbsTDE/26z9Dm6oYYZ2Cfhpg7xabE97bCE59KwuujBkvLVCJKEdlUn/P187120Go79UbGf9BywA=="],
+
+    "@terlos/stacks-pay/@noble/curves": ["@noble/curves@2.4.0", "", { "dependencies": { "@noble/hashes": "2.4.0" } }, "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew=="],
+
+    "@terlos/stacks-pay/@stacks/transactions": ["@stacks/transactions@7.5.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@stacks/common": "^7.5.0", "@stacks/network": "^7.5.0", "c32check": "^2.0.0", "lodash.clonedeep": "^4.5.0" } }, "sha512-PhKe8ZIaVWvTbsTDE/26z9Dm6oYYZ2Cfhpg7xabE97bCE59KwuujBkvLVCJKEdlUn/P187120Go79UbGf9BywA=="],
+
+    "@terlos/stacks-sdk/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-sdk/@stacks/transactions": ["@stacks/transactions@7.5.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@stacks/common": "^7.5.0", "@stacks/network": "^7.5.0", "c32check": "^2.0.0", "lodash.clonedeep": "^4.5.0" } }, "sha512-PhKe8ZIaVWvTbsTDE/26z9Dm6oYYZ2Cfhpg7xabE97bCE59KwuujBkvLVCJKEdlUn/P187120Go79UbGf9BywA=="],
+
+    "@terlos/stacks-wallet/@noble/ciphers": ["@noble/ciphers@2.4.0", "", {}, "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw=="],
+
+    "@terlos/stacks-wallet/@noble/curves": ["@noble/curves@2.4.0", "", { "dependencies": { "@noble/hashes": "2.4.0" } }, "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew=="],
+
+    "@terlos/stacks-wallet/@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
+
+    "@terlos/stacks-wallet/@scure/base": ["@scure/base@2.4.0", "", {}, "sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg=="],
+
+    "@terlos/stacks-wallet/@scure/bip39": ["@scure/bip39@2.4.0", "", { "dependencies": { "@noble/hashes": "2.4.0" } }, "sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk": ["@stacks/wallet-sdk@7.6.0", "", { "dependencies": { "@scure/bip32": "1.1.3", "@scure/bip39": "1.1.0", "@stacks/auth": "^7.6.0", "@stacks/common": "^7.6.0", "@stacks/encryption": "^7.6.0", "@stacks/network": "^7.6.0", "@stacks/profile": "^7.6.0", "@stacks/storage": "^7.6.0", "@stacks/transactions": "^7.6.0", "c32check": "^2.0.0", "jsontokens": "^4.0.1", "zone-file": "^2.0.0-beta.3" } }, "sha512-NsvGOBB/AlpZEIGsjH7ltc2XrmiHw6jzvtR+fkxQAmOxsu6EaZzdnaq4S9jRcxUOzMmQWCYB0Q26FZyY298XJQ=="],
+
     "c32check/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
 
     "jsontokens/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
@@ -300,6 +335,22 @@
 
     "@stacks/wallet-sdk/@scure/bip39/@scure/base": ["@scure/base@1.1.9", "", {}, "sha512-8YKhl8GHiNI/pU2VMaofa2Tor7PJRAjwQLBBuilkJ9L5+13yVbC7JO/wS7piioAvPSwR3JKM1IJ/u4xQzbcXKg=="],
 
+    "@terlos/stacks-client/@stacks/transactions/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-pay/@noble/curves/@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
+
+    "@terlos/stacks-pay/@stacks/transactions/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip32": ["@scure/bip32@1.1.3", "", { "dependencies": { "@noble/hashes": "~1.1.3", "@noble/secp256k1": "~1.7.0", "@scure/base": "~1.1.0" } }, "sha512-dSH3+LCWONlSNQuF34xZrG6Xas7tp2jSSqHb/pMfXWM0vKE4JZOtK3uJfoWouUVW5IGlls75HkXmYLldZ8ySgQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip39": ["@scure/bip39@1.1.0", "", { "dependencies": { "@noble/hashes": "~1.1.1", "@scure/base": "~1.1.0" } }, "sha512-pwrPOS16VeTKg98dYXQyIjJEcWfz7/1YJIwxUEPFfQPtc86Ym/1sVgQ2RLoD43AazMk2l/unK4ITySSpW2+82w=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/auth": ["@stacks/auth@7.8.0", "", { "dependencies": { "@noble/secp256k1": "1.7.1", "@stacks/common": "^7.8.0", "@stacks/encryption": "^7.8.0", "@stacks/network": "^7.8.0", "@stacks/profile": "^7.8.0", "jsontokens": "^4.0.1" } }, "sha512-1Et2dsn0Sj8c+alHwVNpIwwdo5csqB8phqCxs51kp+Nw9nAwxL4DwW6LFxLUA0ioj5SIrETDEKqjJBPASAYPBA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/profile": ["@stacks/profile@7.8.0", "", { "dependencies": { "@stacks/common": "^7.8.0", "@stacks/network": "^7.8.0", "@stacks/transactions": "^7.8.0", "jsontokens": "^4.0.1", "schema-inspector": "^2.0.2", "zone-file": "^2.0.0-beta.3" } }, "sha512-Rpljq1dItiMHa0ajA41hlzWDPQzBlGBocBC+9OT8LRd+ZkkOxhC1VSrsnma0xWIx8IHKku7YaPoYecujqny2qQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/storage": ["@stacks/storage@7.8.0", "", { "dependencies": { "@stacks/auth": "^7.8.0", "@stacks/common": "^7.8.0", "@stacks/encryption": "^7.8.0", "base64-js": "^1.5.1", "jsontokens": "^4.0.1" } }, "sha512-al45euhtFVpNjW9kmsYe4zlrxZz6ra1+bk7aQuWe96X5PwpH+BRHCLFl4Z2H3l6i5aHTPo2YlqdAUzXpFtbx+A=="],
+
     "sbtc/@scure/btc-signer/@noble/curves": ["@noble/curves@1.9.7", "", { "dependencies": { "@noble/hashes": "1.8.0" } }, "sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw=="],
 
     "sbtc/@scure/btc-signer/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
@@ -311,5 +362,35 @@
     "@stacks/network-v6/@stacks/common/@types/node/undici-types": ["undici-types@5.26.5", "", {}, "sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA=="],
 
     "@stacks/transactions-v6/@stacks/common/@types/node/undici-types": ["undici-types@5.26.5", "", {}, "sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip32/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip32/@scure/base": ["@scure/base@1.1.9", "", {}, "sha512-8YKhl8GHiNI/pU2VMaofa2Tor7PJRAjwQLBBuilkJ9L5+13yVbC7JO/wS7piioAvPSwR3JKM1IJ/u4xQzbcXKg=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip39/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@scure/bip39/@scure/base": ["@scure/base@1.1.9", "", {}, "sha512-8YKhl8GHiNI/pU2VMaofa2Tor7PJRAjwQLBBuilkJ9L5+13yVbC7JO/wS7piioAvPSwR3JKM1IJ/u4xQzbcXKg=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/auth/@stacks/common": ["@stacks/common@7.8.0", "", {}, "sha512-gr3f3Ul0rdPIHk7HSBbcGlNWPoXcoiU0vvQjBT3mOX+GEeKyL+9JGNfAiqKMtpwcPO0QQa0sktHv3WcY1k78aA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/auth/@stacks/encryption": ["@stacks/encryption@7.8.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@scure/bip39": "1.1.0", "@stacks/common": "^7.8.0", "base64-js": "^1.5.1", "bs58": "^5.0.0" } }, "sha512-rsSMNgadMEyOX/qFkmYjfGoyozI86R1IomSlFXMXD4YLRqwcImhhtR9FA+R8HQBJU1v/83JUeDkS/ZvaWGR+ag=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/auth/@stacks/network": ["@stacks/network@7.8.0", "", { "dependencies": { "@stacks/common": "^7.8.0" } }, "sha512-LmU7pB4eYbe3HRNNhrFZqhyJ8Px805LyRz4OsYG53o1Cp4k6E/N6HHdfejCU9xNLhIRfSXg7lK7PPA3ralFOeQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/profile/@stacks/common": ["@stacks/common@7.8.0", "", {}, "sha512-gr3f3Ul0rdPIHk7HSBbcGlNWPoXcoiU0vvQjBT3mOX+GEeKyL+9JGNfAiqKMtpwcPO0QQa0sktHv3WcY1k78aA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/profile/@stacks/network": ["@stacks/network@7.8.0", "", { "dependencies": { "@stacks/common": "^7.8.0" } }, "sha512-LmU7pB4eYbe3HRNNhrFZqhyJ8Px805LyRz4OsYG53o1Cp4k6E/N6HHdfejCU9xNLhIRfSXg7lK7PPA3ralFOeQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/profile/@stacks/transactions": ["@stacks/transactions@7.8.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@stacks/common": "^7.8.0", "@stacks/network": "^7.8.0", "c32check": "^2.0.0" } }, "sha512-joomXgm+P7xgJ4OjUt1I4MnZNbljYK9T2P7mdOzYT7Pyr4WsYrPwril143UYr0981BY+gm9L/n7JN2QfPDwiqA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/storage/@stacks/common": ["@stacks/common@7.8.0", "", {}, "sha512-gr3f3Ul0rdPIHk7HSBbcGlNWPoXcoiU0vvQjBT3mOX+GEeKyL+9JGNfAiqKMtpwcPO0QQa0sktHv3WcY1k78aA=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/storage/@stacks/encryption": ["@stacks/encryption@7.8.0", "", { "dependencies": { "@noble/hashes": "1.1.5", "@noble/secp256k1": "1.7.1", "@scure/bip39": "1.1.0", "@stacks/common": "^7.8.0", "base64-js": "^1.5.1", "bs58": "^5.0.0" } }, "sha512-rsSMNgadMEyOX/qFkmYjfGoyozI86R1IomSlFXMXD4YLRqwcImhhtR9FA+R8HQBJU1v/83JUeDkS/ZvaWGR+ag=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/auth/@stacks/encryption/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/profile/@stacks/transactions/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
+
+    "@terlos/stacks-wallet/@stacks/wallet-sdk/@stacks/storage/@stacks/encryption/@noble/hashes": ["@noble/hashes@1.1.5", "", {}, "sha512-LTMZiiLc+V4v1Yi16TD6aX2gmtKszNye0pQgbaLqkvhIqP7nVsSaJsWloGQjJfJ8offaoP5GtX3yY5swbcJxxQ=="],
   }
 }

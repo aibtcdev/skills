@@ -38,6 +38,7 @@
     "@stacks/network": "^7.6.0",
     "@stacks/transactions": "^7.6.0",
     "@stacks/wallet-sdk": "^7.2.0",
+    "@terlos/stacks-client": "0.6.0",
     "alex-sdk": "^3.2.1",
     "axios": "^1.13.2",
     "commander": "^12.0.0",
