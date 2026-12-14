@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.45.3](https://github.com/aibtcdev/skills/compare/skills-v0.45.2...skills-v0.45.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **bns:** check name availability against BNS V2 only; drop retired Hiro /v1/names calls ([#514](https://github.com/aibtcdev/skills/issues/514)) ([27e8347](https://github.com/aibtcdev/skills/commit/27e834778af47d9b5fa3bcce8c2f269fdb7d6c49))
+* **clarity-values:** reject non-boolean bool args in parseArgToClarityValue ([#505](https://github.com/aibtcdev/skills/issues/505)) ([#506](https://github.com/aibtcdev/skills/issues/506)) ([8148a20](https://github.com/aibtcdev/skills/commit/8148a20e53c11ae775512ab5c5e0b44b4907d4fe))
+* **deps:** move form-data to 4.0.6 in bun.lock (GHSA-hmw2-7cc7-3qxx) ([#508](https://github.com/aibtcdev/skills/issues/508)) ([aebfca2](https://github.com/aibtcdev/skills/commit/aebfca2833937c28ba1e630993858fe808def622))
+* **dual-stacking:** mark the dual-stacking skill deprecated; the program ended at BTC block 966,350 ([#510](https://github.com/aibtcdev/skills/issues/510)) ([#511](https://github.com/aibtcdev/skills/issues/511)) ([d200778](https://github.com/aibtcdev/skills/commit/d2007786b0d6b2b01e59bf32451f5a1cd2c240f3))
+* **hiro:** send the Hiro API key as x-api-key, the header Hiro reads ([#515](https://github.com/aibtcdev/skills/issues/515)) ([f8346f0](https://github.com/aibtcdev/skills/commit/f8346f0d796bab160e2408bad0cdb2782aa5a7cb))
+* **nonce:** stop evicting a live lock holder after LOCK_STALE_MS ([#496](https://github.com/aibtcdev/skills/issues/496)) ([fd01684](https://github.com/aibtcdev/skills/commit/fd016840aa82fbb0cf44b8f40d9c3c1eacccf6b8))
+* **sbtc:** stop truncating sub-1-sBTC balances to zero ([#497](https://github.com/aibtcdev/skills/issues/497)) ([3fd5b3f](https://github.com/aibtcdev/skills/commit/3fd5b3f4dcca4f7f9e5d64a75d62d9b6c337d00b))
+* **src:** keep the base URL path in the x402 dedup key ([#494](https://github.com/aibtcdev/skills/issues/494)) ([d27b75b](https://github.com/aibtcdev/skills/commit/d27b75bbc2084e595154e6b7c8bb285d30c90f02)), closes [#493](https://github.com/aibtcdev/skills/issues/493)
+* **stacks-alpha-engine:** a one sided HODLMM holding is not "deploy now" ([#415](https://github.com/aibtcdev/skills/issues/415)) ([eae5ca4](https://github.com/aibtcdev/skills/commit/eae5ca4abe94ea8c0383c39d5a71813ec7702d0a))
+
 ## [0.45.2](https://github.com/aibtcdev/skills/compare/skills-v0.45.1...skills-v0.45.2) (2026-11-11)
 
 
