@@ -54,7 +54,7 @@ describe("isHiroHost", () => {
 });
 
 describe("fetchWithHiroKey", () => {
-  afterEach(() => hiroTesting.resetRejectedKeyWarning());
+  afterEach(() => hiroTesting.resetRejectedKey());
 
   // A fake Hiro: 403 to the given key, 200 otherwise. Records the key on each request.
   async function fakeHiro(rejectKey: string | null) {
@@ -75,7 +75,7 @@ describe("fetchWithHiroKey", () => {
     return { server, url, keys };
   }
 
-  test("a rejected key falls back to one keyless retry and warns once", async () => {
+  test("a rejected key falls back keyless, warns once, and is not sent again", async () => {
     const { server, url, keys } = await fakeHiro("bad-key");
     const warnings: string[] = [];
     const savedError = console.error;
@@ -85,7 +85,7 @@ describe("fetchWithHiroKey", () => {
       const second = await hiroTesting.fetchWithHiroKey(url, undefined, "bad-key", true);
       expect(first.status).toBe(200);
       expect(second.status).toBe(200);
-      expect(keys).toEqual(["bad-key", undefined, "bad-key", undefined]);
+      expect(keys).toEqual(["bad-key", undefined, undefined]);
       expect(warnings.length).toBe(1);
       expect(warnings[0]).toContain("delete-hiro-api-key");
     } finally {

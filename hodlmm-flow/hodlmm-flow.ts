@@ -16,6 +16,7 @@
 import { Command } from "commander";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
+import { fetchWithHiroKey } from "@aibtc/skills/src/lib/services/hiro-api.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -224,17 +225,16 @@ function writeCache(key: string, data: FlowAnalysis): void {
 
 let hiroApiKey: string | undefined;
 
-function hiroHeaders(): Record<string, string> {
-  const h: Record<string, string> = { Accept: "application/json" };
-  if (hiroApiKey) h["x-api-key"] = hiroApiKey;
-  return h;
-}
-
-async function fetchJson<T>(url: string, headers?: Record<string, string>): Promise<T> {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { Accept: "application/json", ...headers },
-  });
+/**
+ * GET JSON. The shared helper adds --hiro-api-key only for hiro.so URLs and,
+ * if Hiro rejects the key (403), retries once without it.
+ */
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetchWithHiroKey(
+    url,
+    { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: "application/json" } },
+    hiroApiKey ?? ""
+  );
   if (res.status === 429) {
     const rateLimitErr = new Error(
       `Rate limited by ${new URL(url).hostname}. Use --hiro-api-key for elevated limits.`
@@ -315,7 +315,7 @@ async function fetchSwapTransactions(
 
   for (let page = 0; page < maxPages; page++) {
     const url = `${HIRO_API}/extended/v1/address/${poolContract}/transactions?limit=${TX_PAGE_SIZE}&offset=${offset}`;
-    const data = await fetchJson<{ results: HiroTx[]; total: number }>(url, hiroHeaders());
+    const data = await fetchJson<{ results: HiroTx[]; total: number }>(url);
 
     for (const tx of data.results) {
       if (tx.tx_status !== "success") continue;
@@ -354,7 +354,7 @@ async function fetchTxEvents(txId: string): Promise<SwapBinHop[]> {
         value: { repr: string };
       };
     }>;
-  }>(url, hiroHeaders());
+  }>(url);
 
   const hops: SwapBinHop[] = [];
   for (const ev of data.events) {
@@ -1090,8 +1090,7 @@ program
       try {
         const contract = POOL_CONTRACTS.dlmm_3;
         await fetchJson<unknown>(
-          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`,
-          hiroHeaders()
+          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`
         );
         checks["hiro-transactions"] = "ok";
       } catch (e) {
@@ -1103,13 +1102,11 @@ program
         // Use a known tx to test events endpoint
         const contract = POOL_CONTRACTS.dlmm_3;
         const txData = await fetchJson<{ results: HiroTx[] }>(
-          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`,
-          hiroHeaders()
+          `${HIRO_API}/extended/v1/address/${contract}/transactions?limit=1`
         );
         if (txData.results.length > 0) {
           await fetchJson<unknown>(
-            `${HIRO_API}/extended/v1/tx/events?tx_id=${txData.results[0].tx_id}&limit=1`,
-            hiroHeaders()
+            `${HIRO_API}/extended/v1/tx/events?tx_id=${txData.results[0].tx_id}&limit=1`
           );
           checks["hiro-events"] = "ok";
         } else {

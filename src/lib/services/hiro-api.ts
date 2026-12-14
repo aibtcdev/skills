@@ -350,7 +350,8 @@ export function isHiroHost(url: string): boolean {
   }
 }
 
-let warnedRejectedKey = false;
+/** A key Hiro has rejected in this process; it is not sent again. */
+let rejectedKey: string | null = null;
 
 /**
  * fetch() with the Hiro API key in the `x-api-key` header, the header Hiro
@@ -358,18 +359,19 @@ let warnedRejectedKey = false;
  *
  * Hiro answers 403 to an invalid key. Before the header was fixed a stale or
  * mistyped key was ignored and calls worked on the anonymous limit, so on a
- * 403 we retry once without the key (keeping that behavior) and warn once,
- * naming where the key comes from. If the retry fails too, the original 403
- * response is returned.
+ * 403 we retry once without the key (keeping that behavior), warn once naming
+ * where the key comes from, and stop sending that key for the rest of the
+ * process. If the retry fails too, the original 403 response is returned and
+ * the key is kept.
  */
-async function fetchWithHiroKey(
+export async function fetchWithHiroKey(
   url: string,
   init: RequestInit | undefined,
   apiKey: string,
   sendKey: boolean = isHiroHost(url),
   fetchImpl: typeof fetch = fetch
 ): Promise<Response> {
-  if (!apiKey || !sendKey) return fetchImpl(url, init);
+  if (!apiKey || !sendKey || apiKey === rejectedKey) return fetchImpl(url, init);
   const headers = new Headers(init?.headers);
   headers.set("x-api-key", apiKey);
   const response = await fetchImpl(url, { ...init, headers });
@@ -377,20 +379,18 @@ async function fetchWithHiroKey(
 
   const retry = await fetchImpl(url, init);
   if (!retry.ok) return response;
-  if (!warnedRejectedKey) {
-    warnedRejectedKey = true;
-    console.error(
-      "Warning: Hiro rejected the configured API key (403 Forbidden); continuing without it on the anonymous rate limit. " +
-        "Fix or remove the key: run `settings delete-hiro-api-key` or correct HIRO_API_KEY."
-    );
-  }
+  rejectedKey = apiKey;
+  console.error(
+    "Warning: Hiro rejected the configured API key (403 Forbidden); continuing without it on the anonymous rate limit. " +
+      "Fix or remove the key: run `settings delete-hiro-api-key`, correct HIRO_API_KEY, or drop --hiro-api-key."
+  );
   return retry;
 }
 
 export const _testing = {
   fetchWithHiroKey,
-  resetRejectedKeyWarning: () => {
-    warnedRejectedKey = false;
+  resetRejectedKey: () => {
+    rejectedKey = null;
   },
 };
 
