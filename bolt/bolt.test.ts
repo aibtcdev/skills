@@ -319,10 +319,13 @@ describe("boltWrite: a refusal after a resend", () => {
     expect(result.txid).toBe("0xrec");
   });
 
-  test("a recovered txid without a transaction to hash is not confirmed", async () => {
-    mockFetch([html(502), json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" })]);
-    const error = await caught(bolt.boltWrite<{ txid: string }>("/w", {}, ctx, () => ({ txid: "0xdead" })));
-    expect(error.code).toBe("BOLT_SENT_UNCONFIRMED");
+  test("a repeat with no transaction in the body (a withdrawal) is recovered by its route's own check", async () => {
+    mockFetch([html(502), json(409, { message: "Withdrawal already processed", code: "ALREADY_PROCESSED", status: "sent", txid: "0xpaid" })]);
+    const result = await bolt.boltWrite<{ txid: string }>("/w", { signature: "s" }, ctx, (refusal) => {
+      const { txid } = refusal.details as { txid?: string };
+      return txid ? { txid } : undefined;
+    });
+    expect(result.txid).toBe("0xpaid");
   });
 
   test("a refusal on a first attempt is unchanged", async () => {
@@ -452,6 +455,16 @@ describe("boltWrite: uncertain outcomes are tracked", () => {
   });
   test("an unknown payment (the call never went out) records only the payment nonce", async () => {
     mockFetch([json(400, { message: "Payment status unknown; the call was not sent.", code: "STATUS_UNKNOWN", feeTxid: "0xfee", credit: 10 })]);
+    await caught(bolt.boltWrite("/w", {}, pair));
+    expect(tracked).toEqual([[SENDER, 7, "0xfee"]]);
+  });
+  test("a pair whose repeat is refused CALL_NOT_SENT records only the payment nonce", async () => {
+    mockFetch([timeout(), json(400, { message: "The payment was sent and the call was not", code: "CALL_NOT_SENT", feeTxid: "0xfee", credit: 10 })]);
+    expect((await caught(bolt.boltWrite("/w", {}, pair))).code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(tracked).toEqual([[SENDER, 7, "0xfee"]]);
+  });
+  test("a pair whose repeat is refused with an unknown payment records only the payment nonce", async () => {
+    mockFetch([timeout(), json(400, { message: "Payment status unknown; the call was not sent.", code: "STATUS_UNKNOWN", feeTxid: "0xfee", credit: 10 })]);
     await caught(bolt.boltWrite("/w", {}, pair));
     expect(tracked).toEqual([[SENDER, 7, "0xfee"]]);
   });

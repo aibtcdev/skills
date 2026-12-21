@@ -324,6 +324,12 @@ the same nonce, and one of the two transactions is rejected. What Bolt sent, or
 may have sent, is recorded in the tracker when the wallet already has an entry
 there.
 
+When a write gets no answer and the repeat is refused naming a transaction, the
+command prints it as the result only after Bolt's ledger, asked for those bytes by
+hash, lists the same transaction; otherwise it ends with `BOLT_SENT_UNCONFIRMED`
+and the txid to look up. A withdrawal has no transaction to hash: a repeat Bolt
+refuses as already processed is taken as recovered.
+
 ## Errors
 
 Errors are `{ error, code, suggestion, docsRef, details }` with a non-zero exit code.

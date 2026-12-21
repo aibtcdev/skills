@@ -629,7 +629,10 @@ async function postWrite<T extends { txid: string }>(
     const refusal = outcome.refusal;
     if (resent) {
       const candidate = recover?.(refusal);
-      const recovered = candidate && (await confirmedByLedger(candidate, ctx, body));
+      // A body with a transaction is checked against Bolt's ledger by its hash. One without (the
+      // withdrawal) is refused as already processed for this very signature: the route's `recover` is the check.
+      const hasTx = typeof (body as { serializedTx?: unknown } | null)?.serializedTx === "string";
+      const recovered = candidate && (hasTx ? await confirmedByLedger(candidate, ctx, body) : candidate);
       if (recovered) return recovered;
     }
     const unconfirmed = unconfirmedFromNonceRefusal(refusal, ctx, resent);
@@ -731,11 +734,11 @@ const UNCERTAIN_CODES = ["BOLT_SENT_UNCONFIRMED", "BOLT_CALL_UNKNOWN", "BOLT_UNR
  */
 async function trackUncertain(ctx: WriteContext, error: unknown): Promise<void> {
   if (ctx.nonce === undefined || !(error instanceof AibtcError) || !UNCERTAIN_CODES.includes(error.code)) return;
-  const { txid, feeTxid, boltCode } = (error.details ?? {}) as {
-    txid?: unknown;
-    feeTxid?: unknown;
-    boltCode?: unknown;
-  };
+  // After a resend the error is BOLT_SENT_UNCONFIRMED and what Bolt answered is nested in `details.refusal`.
+  const nested = (error.details as { refusal?: { code?: unknown; details?: { boltCode?: unknown } } } | undefined)?.refusal;
+  const code = nested?.code ?? error.code;
+  const { txid, feeTxid } = (error.details ?? {}) as { txid?: unknown; feeTxid?: unknown };
+  const boltCode = nested?.details?.boltCode ?? (error.details as { boltCode?: unknown } | undefined)?.boltCode;
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const marks: Array<[bigint, string]> = [];
   if (!ctx.pair) {
@@ -743,7 +746,7 @@ async function trackUncertain(ctx: WriteContext, error: unknown): Promise<void> 
   } else {
     marks.push([ctx.nonce, text(feeTxid)]);
     const paymentOnly =
-      error.code === "BOLT_CALL_NOT_SENT" || (boltCode === "STATUS_UNKNOWN" && (txid === undefined || txid === feeTxid));
+      code === "BOLT_CALL_NOT_SENT" || (boltCode === "STATUS_UNKNOWN" && (txid === undefined || txid === feeTxid));
     if (!paymentOnly) marks.push([ctx.nonce + 1n, text(txid)]);
   }
   for (const [nonce, id] of marks) await trackNonce(ctx.sender, nonce, id);
