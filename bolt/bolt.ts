@@ -552,8 +552,8 @@ function serializedTxHash(serializedTx: string): string {
  * message): the first attempt may have gone out.
  *
  * A recovered txid is only accepted when Bolt's ledger, asked for the body's
- * `serializedTx` by hash, lists the same txid (and feeTxid): a nonce refusal finds
- * its transaction by address and nonce alone, so it may be another call's.
+ * `serializedTx` by hash, lists the same txid (and feeTxid): a nonce refusal may
+ * name another call's transaction, so the ledger has to confirm it is this one's.
  * Anything else stays BOLT_SENT_UNCONFIRMED, naming the txid.
  *
  * With a nonce in `ctx`, the tracker is told about the result's txid and, on an
