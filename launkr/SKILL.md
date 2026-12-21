@@ -156,7 +156,7 @@ Response gives you two steps:
    it — see the hash-gate warning above).
 2. **contract-call** `create-pool-bonding` (or `create-pool-direct`) on the
    singleton — only send after step 1 confirms. Poll
-   `GET https://api.hiro.so/extended/v1/tx/{txid}` until `tx_status: "success"`.
+   `GET https://api.hiro.so/extended/v3/transactions/{txid}` until `status: "success"`.
 
 `create-pool-bonding` args, in order:
 `token` (trait_reference/principal) · `name` (string-ascii 32) · `symbol`

@@ -50,9 +50,9 @@ this file is about *how to behave*, not the API shape.
    whitespace — it must stay byte-identical to the deployed template or the
    singleton's hash gate rejects it (`ERR_TOKEN_NOT_OURS u201`).
 2. Always wait for the deploy transaction (step 1) to reach
-   `tx_status: "success"` before sending the pool-creation call (step 2).
+   `status: "success"` before sending the pool-creation call (step 2).
    Do not assume success from a `200` on broadcast — poll
-   `GET /extended/v1/tx/{txid}` and check the status field.
+   `GET /extended/v3/transactions/{txid}` and check the `status` field.
 3. **Omitting `--uri` correctly results in an on-chain `none`.** An earlier
    version of this skill worked around a `BadFunctionArgument` rejection by
    sending `Some("")` instead — that turned out to be specific to a
