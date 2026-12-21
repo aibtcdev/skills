@@ -530,8 +530,10 @@ function unconfirmedFromNonceRefusal(refusal: AibtcError, ctx: WriteContext, res
   );
 }
 
-/** What `recover` may return, and what it is given: the refusal and the body that was sent. */
-type Recover<T> = (refusal: AibtcError, body: unknown) => T | undefined | Promise<T | undefined>;
+/** SHA-256 of a serialized transaction (hex, no `0x`): what Bolt signs fees over and indexes its ledger by. */
+function serializedTxHash(serializedTx: string): string {
+  return createHash("sha256").update(Buffer.from(serializedTx, "hex")).digest("hex");
+}
 
 /**
  * POST a signed write. When no answer arrives (timeout, dropped connection, a
@@ -549,22 +551,20 @@ type Recover<T> = (refusal: AibtcError, body: unknown) => T | undefined | Promis
  * into a result is BOLT_SENT_UNCONFIRMED too (details.refusal keeps its code and
  * message): the first attempt may have gone out.
  *
- * A recovered txid is only accepted when the body carries a `serializedTx` and
- * Bolt's ledger, asked for those bytes by hash, lists the same txid (and feeTxid):
- * a nonce refusal finds its transaction by address and nonce alone, so it may be
- * another call's. Anything else stays BOLT_SENT_UNCONFIRMED, naming the txid.
+ * A recovered txid is only accepted when Bolt's ledger, asked for the body's
+ * `serializedTx` by hash, lists the same txid (and feeTxid): a nonce refusal finds
+ * its transaction by address and nonce alone, so it may be another call's.
+ * Anything else stays BOLT_SENT_UNCONFIRMED, naming the txid.
  *
- * With a nonce in `ctx`, the tracker is told about the txid of the result
- * (answered or recovered) and, when the outcome is uncertain (the request may
- * have been broadcast and nothing says so), about the nonce(s) it may have used,
- * with the txid when the error names one. A definite refusal records nothing. The
- * tracker never changes the result or the error.
+ * With a nonce in `ctx`, the tracker is told about the result's txid and, on an
+ * uncertain outcome, about the nonce(s) it may have used (`trackUncertain`). It
+ * never changes the result or the error.
  */
 export async function boltWrite<T extends { txid: string }>(
   path: string,
   body: unknown,
   ctx: WriteContext,
-  recover?: Recover<T>
+  recover?: (refusal: AibtcError) => T | undefined
 ): Promise<T> {
   let result: T;
   try {
@@ -587,14 +587,11 @@ async function confirmedByLedger<T extends { txid: string; feeTxid?: unknown }>(
   body: unknown
 ): Promise<T | undefined> {
   const serializedTx = (body as { serializedTx?: unknown } | null)?.serializedTx;
-  // No transaction in the body (a withdrawal): nothing to hash; the route's own `recover` is the check.
-  if (typeof serializedTx !== "string") return recovered;
-  const hex = serializedTx.trim().replace(/^0x/i, "");
-  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return undefined;
-  const hash = createHash("sha256").update(Buffer.from(hex, "hex")).digest("hex");
+  const hex = typeof serializedTx === "string" ? serializedTx.trim().replace(/^0x/i, "") : "";
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) return undefined;
   try {
     const ledger = await boltRead<{ entries?: unknown }>(
-      `/v1/sponsor/${CREDIT_TOKEN}/ledger/${encodeURIComponent(ctx.sender)}?hash=${hash}`
+      `/v1/sponsor/${CREDIT_TOKEN}/ledger/${encodeURIComponent(ctx.sender)}?hash=${serializedTxHash(hex)}`
     );
     if (!Array.isArray(ledger.entries)) return undefined;
     const same = (entry: unknown) => {
@@ -614,7 +611,7 @@ async function postWrite<T extends { txid: string }>(
   path: string,
   body: unknown,
   ctx: WriteContext,
-  recover?: Recover<T>
+  recover?: (refusal: AibtcError) => T | undefined
 ): Promise<T> {
   let outcome = await tryPost(path, body);
   const first = outcome;
@@ -631,7 +628,7 @@ async function postWrite<T extends { txid: string }>(
   if ("refusal" in outcome) {
     const refusal = outcome.refusal;
     if (resent) {
-      const candidate = await recover?.(refusal, body);
+      const candidate = recover?.(refusal);
       const recovered = candidate && (await confirmedByLedger(candidate, ctx, body));
       if (recovered) return recovered;
     }
@@ -723,12 +720,7 @@ async function trackWrite(ctx: WriteContext, answer: { txid: string; feeTxid?: u
 }
 
 /** Codes of an error that leaves it unknown whether the request was broadcast. */
-const UNCERTAIN_CODES = new Set([
-  "BOLT_SENT_UNCONFIRMED",
-  "BOLT_CALL_UNKNOWN",
-  "BOLT_UNRECOGNIZED",
-  "BOLT_CALL_NOT_SENT",
-]);
+const UNCERTAIN_CODES = ["BOLT_SENT_UNCONFIRMED", "BOLT_CALL_UNKNOWN", "BOLT_UNRECOGNIZED", "BOLT_CALL_NOT_SENT"];
 
 /**
  * Record in the tracker the nonce(s) a write may have used, when its error says the
@@ -738,21 +730,23 @@ const UNCERTAIN_CODES = new Set([
  * payment is unknown (the call is sent only after the payment).
  */
 async function trackUncertain(ctx: WriteContext, error: unknown): Promise<void> {
-  if (ctx.nonce === undefined || !(error instanceof AibtcError) || !UNCERTAIN_CODES.has(error.code)) return;
+  if (ctx.nonce === undefined || !(error instanceof AibtcError) || !UNCERTAIN_CODES.includes(error.code)) return;
   const { txid, feeTxid, boltCode } = (error.details ?? {}) as {
     txid?: unknown;
     feeTxid?: unknown;
     boltCode?: unknown;
   };
   const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const marks: Array<[bigint, string]> = [];
   if (!ctx.pair) {
-    await trackNonce(ctx.sender, ctx.nonce, text(feeTxid) || text(txid));
-    return;
+    marks.push([ctx.nonce, text(feeTxid) || text(txid)]);
+  } else {
+    marks.push([ctx.nonce, text(feeTxid)]);
+    const paymentOnly =
+      error.code === "BOLT_CALL_NOT_SENT" || (boltCode === "STATUS_UNKNOWN" && (txid === undefined || txid === feeTxid));
+    if (!paymentOnly) marks.push([ctx.nonce + 1n, text(txid)]);
   }
-  await trackNonce(ctx.sender, ctx.nonce, text(feeTxid));
-  const paymentOnly =
-    error.code === "BOLT_CALL_NOT_SENT" || (boltCode === "STATUS_UNKNOWN" && (txid === undefined || txid === feeTxid));
-  if (!paymentOnly) await trackNonce(ctx.sender, ctx.nonce + 1n, text(txid));
+  for (const [nonce, id] of marks) await trackNonce(ctx.sender, nonce, id);
 }
 
 interface CallSpec {
@@ -1502,9 +1496,8 @@ program
         // it also signs the fee for it: nobody else can choose what the call costs.
         const post = async (serializedTx: string, ctx: WriteContext): Promise<CreditCallOutcome> => {
           const account = await getAccount();
-          const sha256 = createHash("sha256").update(Buffer.from(serializedTx, "hex")).digest("hex");
           const feeSignature = signMessageHashRsv({
-            messageHash: bytesToHex(hashMessage(`Bolt credit call | ${sha256} | ${fee}`)),
+            messageHash: bytesToHex(hashMessage(`Bolt credit call | ${serializedTxHash(serializedTx)} | ${fee}`)),
             privateKey: account.privateKey,
           });
           const body = { serializedTx, fee: fee!.toString(), feeSignature };

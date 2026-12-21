@@ -310,9 +310,19 @@ describe("boltWrite: a refusal after a resend", () => {
   });
 
   test("a refusal that recover turns into a result is still a result", async () => {
-    mockFetch([html(502), json(429, { message: "slow", code: "RATE_LIMITED" })]);
-    const result = await bolt.boltWrite<{ txid: string }>("/w", {}, ctx, () => ({ txid: "0xrec" }));
+    mockFetch([
+      html(502),
+      json(429, { message: "slow", code: "RATE_LIMITED" }),
+      json(200, { balance: "0", entries: [{ type: "call", txid: "0xrec" }] }),
+    ]);
+    const result = await bolt.boltWrite<{ txid: string }>("/w", SIGNED, ctx, () => ({ txid: "0xrec" }));
     expect(result.txid).toBe("0xrec");
+  });
+
+  test("a recovered txid without a transaction to hash is not confirmed", async () => {
+    mockFetch([html(502), json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" })]);
+    const error = await caught(bolt.boltWrite<{ txid: string }>("/w", {}, ctx, () => ({ txid: "0xdead" })));
+    expect(error.code).toBe("BOLT_SENT_UNCONFIRMED");
   });
 
   test("a refusal on a first attempt is unchanged", async () => {
@@ -378,8 +388,12 @@ describe("boltWrite nonce tracking", () => {
     expect(tracked).toEqual([[SENDER, 7, "0xpay"], [SENDER, 8, "0xcall"]]);
   });
   test("a recovered answer is recorded too", async () => {
-    mockFetch([html(502), json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" })]);
-    await bolt.boltWrite<{ txid: string }>("/w", {}, ctx, () => ({ txid: "0xdead" }));
+    mockFetch([
+      html(502),
+      json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" }),
+      json(200, { balance: "0", entries: [{ type: "call", txid: "0xdead" }] }),
+    ]);
+    await bolt.boltWrite<{ txid: string }>("/w", SIGNED, ctx, () => ({ txid: "0xdead" }));
     expect(tracked).toEqual([[SENDER, 7, "0xdead"]]);
   });
   test("nothing without a nonce, and nothing on a refusal", async () => {
