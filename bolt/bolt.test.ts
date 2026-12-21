@@ -1,13 +1,16 @@
 import { describe, test, expect, afterEach, mock } from "bun:test";
+import { createHash } from "node:crypto";
 import { PostConditionMode, makeContractCall } from "@stacks/transactions";
 import { AibtcError } from "@aibtc/skills/src/lib/utils/errors.js";
 
 // The nonce tracker writes under ~/.aibtc: replace the call the skill makes with a recorder.
 const tracked: Array<[string, number, string]> = [];
+let trackerThrows = false;
 const realTracker = await import("@aibtc/skills/src/lib/services/nonce-tracker.js");
 mock.module("@aibtc/skills/src/lib/services/nonce-tracker.js", () => ({
   ...realTracker,
   advanceNonce: async (address: string, nonce: number, txid?: string) => {
+    if (trackerThrows) throw new Error("tracker down");
     tracked.push([address, nonce, txid ?? ""]);
   },
 }));
@@ -19,6 +22,7 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
   tracked.length = 0;
+  trackerThrows = false;
 });
 
 type Reply = Response | Error;
@@ -49,6 +53,8 @@ const timeout = () => new DOMException("The operation timed out.", "TimeoutError
 
 const PENDING_MSG = `Invalid nonce: nonce 5 from ${SENDER} is already pending. Try again`;
 const ctx = { sender: SENDER, nonce: 7n };
+const SIGNED = { serializedTx: "00ff" };
+const SIGNED_HASH = createHash("sha256").update(Buffer.from("00ff", "hex")).digest("hex");
 
 async function caught(promise: Promise<unknown>): Promise<AibtcError> {
   try {
@@ -61,7 +67,7 @@ async function caught(promise: Promise<unknown>): Promise<AibtcError> {
 }
 
 describe("boltError", () => {
-  const cases: Array<[string, number, string, Record<string, unknown>, string]> = [
+  const cases: Array<[string, number, string, Record<string, unknown>, string, { withdrawal: boolean }?]> = [
     ["code FEE_TOO_LOW", 400, "x", { code: "FEE_TOO_LOW" }, "BOLT_FEE_TOO_LOW"],
     ["code NONCE_PENDING", 409, "x", { code: "NONCE_PENDING" }, "BOLT_INVALID_NONCE"],
     ["code UNAVAILABLE on 503", 503, "x", { code: "UNAVAILABLE" }, "BOLT_TEMPORARILY_UNAVAILABLE"],
@@ -79,10 +85,12 @@ describe("boltError", () => {
     // STATUS_UNKNOWN is decided by the code: no wording may turn "may have gone out" into "try again".
     ["STATUS_UNKNOWN with a Try again message", 400, "Broadcast could not be confirmed. Try again later.", { code: "STATUS_UNKNOWN" }, "BOLT_CALL_UNKNOWN"],
     ["STATUS_UNKNOWN on a paid call", 400, "Payment status unknown; the call was not sent. Do not send again or rebuild", { code: "STATUS_UNKNOWN" }, "BOLT_CALL_UNKNOWN"],
-    ["STATUS_UNKNOWN on a withdrawal", 400, "Withdrawal status unknown; Bolt was notified. Do not send again.", { code: "STATUS_UNKNOWN" }, "BOLT_WITHDRAWAL_UNKNOWN"],
+    ["STATUS_UNKNOWN on a withdrawal", 400, "Withdrawal status unknown; Bolt was notified. Do not send again.", { code: "STATUS_UNKNOWN" }, "BOLT_WITHDRAWAL_UNKNOWN", { withdrawal: true }],
+    // The route decides, not the wording: a call whose message says "withdrawal" is still a call.
+    ["STATUS_UNKNOWN on a call route whose message says withdrawal", 400, "Withdrawal of the call fee status unknown", { code: "STATUS_UNKNOWN" }, "BOLT_CALL_UNKNOWN", { withdrawal: false }],
   ];
-  for (const [name, status, message, body, code] of cases) {
-    test(name, () => expect(bolt.boltError(status, message, body).code).toBe(code));
+  for (const [name, status, message, body, code, route] of cases) {
+    test(name, () => expect(bolt.boltError(status, message, body, route).code).toBe(code));
   }
 
   test("an unrecognised refusal is BOLT_UNRECOGNIZED and says the outcome is unknown", () => {
@@ -260,11 +268,15 @@ describe("boltWrite", () => {
     expect(error.suggestion).toMatch(/0xdead/);
   });
 
-  test("after a resend, a nonce refusal naming the txid is recovered when the route allows it", async () => {
-    mockFetch([html(502), json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" })]);
+  test("after a resend, a nonce refusal naming the txid is recovered when the route allows it and the ledger confirms it", async () => {
+    mockFetch([
+      html(502),
+      json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" }),
+      json(200, { balance: "0", entries: [{ type: "call", txid: "0xdead" }] }),
+    ]);
     const result = await bolt.boltWrite<{ txid: string }>(
       "/w",
-      {},
+      SIGNED,
       ctx,
       (refusal) => (typeof (refusal.details as { txid?: unknown }).txid === "string" ? { txid: "0xdead" } : undefined)
     );
@@ -376,6 +388,154 @@ describe("boltWrite nonce tracking", () => {
     mockFetch([json(409, { message: PENDING_MSG, code: "NONCE_PENDING" })]);
     await caught(bolt.boltWrite("/w", {}, ctx));
     expect(tracked).toEqual([]);
+  });
+});
+
+describe("boltWrite: uncertain outcomes are tracked", () => {
+  const unknown = (extra: Record<string, unknown> = {}) =>
+    json(400, { message: "Transaction status unknown; Bolt was notified. Do not send again.", code: "STATUS_UNKNOWN", ...extra });
+  const pair = { ...ctx, pair: true };
+
+  test("two timeouts record the nonce with no txid", async () => {
+    mockFetch([timeout(), timeout()]);
+    expect((await caught(bolt.boltWrite("/w", {}, ctx))).code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(tracked).toEqual([[SENDER, 7, ""]]);
+  });
+  test("STATUS_UNKNOWN on the first attempt records its txid", async () => {
+    mockFetch([unknown({ txid: "0xbbb" })]);
+    expect((await caught(bolt.boltWrite("/w", {}, ctx))).code).toBe("BOLT_CALL_UNKNOWN");
+    expect(tracked).toEqual([[SENDER, 7, "0xbbb"]]);
+  });
+  test("a 2xx without a txid records the nonce with no txid", async () => {
+    mockFetch([json(200, {})]);
+    await caught(bolt.boltWrite("/w", {}, ctx));
+    expect(tracked).toEqual([[SENDER, 7, ""]]);
+  });
+  test("a nonce refusal naming a txid on the first attempt records it", async () => {
+    mockFetch([json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xdead" })]);
+    expect((await caught(bolt.boltWrite("/w", {}, ctx))).code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(tracked).toEqual([[SENDER, 7, "0xdead"]]);
+  });
+  test("an unrecognised refusal is uncertain too", async () => {
+    mockFetch([json(400, { message: "Something nobody mapped" })]);
+    expect((await caught(bolt.boltWrite("/w", {}, ctx))).code).toBe("BOLT_UNRECOGNIZED");
+    expect(tracked).toEqual([[SENDER, 7, ""]]);
+  });
+  test("an uncertain pair records the payment nonce and the call nonce", async () => {
+    mockFetch([timeout(), timeout()]);
+    await caught(bolt.boltWrite("/w", {}, pair));
+    expect(tracked).toEqual([[SENDER, 7, ""], [SENDER, 8, ""]]);
+  });
+  test("a pair whose call is unknown records the payment and the call txids", async () => {
+    mockFetch([unknown({ txid: "0xcall", feeTxid: "0xfee" })]);
+    await caught(bolt.boltWrite("/w", {}, pair));
+    expect(tracked).toEqual([[SENDER, 7, "0xfee"], [SENDER, 8, "0xcall"]]);
+  });
+  test("CALL_NOT_SENT records only the payment nonce", async () => {
+    mockFetch([json(400, { message: "The payment was sent and the call was not", code: "CALL_NOT_SENT", feeTxid: "0xfee", credit: 10 })]);
+    expect((await caught(bolt.boltWrite("/w", {}, pair))).code).toBe("BOLT_CALL_NOT_SENT");
+    expect(tracked).toEqual([[SENDER, 7, "0xfee"]]);
+  });
+  test("an unknown payment (the call never went out) records only the payment nonce", async () => {
+    mockFetch([json(400, { message: "Payment status unknown; the call was not sent.", code: "STATUS_UNKNOWN", feeTxid: "0xfee", credit: 10 })]);
+    await caught(bolt.boltWrite("/w", {}, pair));
+    expect(tracked).toEqual([[SENDER, 7, "0xfee"]]);
+  });
+  test("definite refusals record nothing", async () => {
+    const refusals: Array<[number, Record<string, unknown>]> = [
+      [400, { message: "Fee below minimum required fee: 24. Nothing was charged.", code: "FEE_TOO_LOW" }],
+      [409, { message: PENDING_MSG, code: "NONCE_PENDING" }],
+      [400, { message: "Transaction rejected by the network", code: "NODE_REJECTED" }],
+      [400, { message: "Insufficient sBTC balance. Nothing was charged.", code: "INSUFFICIENT_BALANCE" }],
+      [400, { message: "Insufficient sponsor credit. Nothing was charged.", code: "INSUFFICIENT_CREDIT" }],
+    ];
+    for (const [status, body] of refusals) {
+      mockFetch([json(status, body)]);
+      await caught(bolt.boltWrite("/w", {}, pair));
+    }
+    mockFetch([new Response("denied", { status: 403, headers: { "content-type": "text/plain" } })]);
+    await caught(bolt.boltWrite("/w", {}, pair));
+    expect(tracked).toEqual([]);
+  });
+  test("nothing is recorded without a nonce", async () => {
+    mockFetch([timeout(), timeout()]);
+    await caught(bolt.boltWrite("/w", {}, { sender: SENDER }));
+    expect(tracked).toEqual([]);
+  });
+  test("a tracker that throws never changes the error", async () => {
+    trackerThrows = true;
+    mockFetch([timeout(), timeout()]);
+    expect((await caught(bolt.boltWrite("/w", {}, pair))).code).toBe("BOLT_SENT_UNCONFIRMED");
+    mockFetch([unknown({ txid: "0xbbb" })]);
+    expect((await caught(bolt.boltWrite("/w", {}, ctx))).code).toBe("BOLT_CALL_UNKNOWN");
+  });
+});
+
+describe("boltWrite: what a refusal after a resend keeps", () => {
+  test("a repeat refused with STATUS_UNKNOWN keeps its txid, feeTxid and credit", async () => {
+    mockFetch([timeout(), json(400, { message: "Call status unknown", code: "STATUS_UNKNOWN", txid: "0xbbb", feeTxid: "0xfee", credit: 10 })]);
+    const error = await caught(bolt.boltWrite("/w", {}, ctx));
+    expect(error.code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(error.details).toMatchObject({ txid: "0xbbb", feeTxid: "0xfee", credit: 10, refusal: { code: "BOLT_CALL_UNKNOWN" } });
+  });
+  test("so does CALL_NOT_SENT", async () => {
+    mockFetch([timeout(), json(400, { message: "call not sent", code: "CALL_NOT_SENT", feeTxid: "0xfee", credit: 10 })]);
+    const error = await caught(bolt.boltWrite("/w", {}, ctx));
+    expect(error.details).toMatchObject({ feeTxid: "0xfee", credit: 10 });
+  });
+});
+
+describe("boltWrite: a recovered txid must be confirmed by the ledger", () => {
+  const named = () => json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xOTHER" });
+  const recoverNamed = (refusal: AibtcError) => {
+    const { txid, feeTxid } = refusal.details as { txid?: string; feeTxid?: string };
+    return txid ? { txid, ...(feeTxid && { feeTxid }) } : undefined;
+  };
+  const run = (ledger: Response, first: Response = named()) => {
+    const calls = mockFetch([timeout(), first, ledger]);
+    return { calls, outcome: bolt.boltWrite<{ txid: string }>("/w", SIGNED, ctx, recoverNamed) };
+  };
+
+  test("no ledger entry for those bytes: BOLT_SENT_UNCONFIRMED naming the txid, not a success", async () => {
+    const { calls, outcome } = run(json(200, { balance: "0", entries: [] }));
+    const error = await caught(outcome);
+    expect(error.code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(error.details).toMatchObject({ txid: "0xOTHER" });
+    expect(calls[2].url).toMatch(new RegExp(`/v1/sponsor/sbtc-token/ledger/${SENDER}\\?hash=${SIGNED_HASH}$`));
+  });
+  test("an entry with another txid: BOLT_SENT_UNCONFIRMED", async () => {
+    const { outcome } = run(json(200, { balance: "0", entries: [{ type: "call", txid: "0xmine" }] }));
+    const error = await caught(outcome);
+    expect(error.code).toBe("BOLT_SENT_UNCONFIRMED");
+    expect(error.details).toMatchObject({ txid: "0xOTHER" });
+  });
+  test("a ledger that cannot be read: BOLT_SENT_UNCONFIRMED", async () => {
+    const { outcome } = run(html(502));
+    expect((await caught(outcome)).code).toBe("BOLT_SENT_UNCONFIRMED");
+  });
+  test("the same txid in the ledger: recovered, and tracked", async () => {
+    const { outcome } = run(json(200, { balance: "0", entries: [{ type: "call", txid: "0xOTHER" }] }));
+    expect((await outcome).txid).toBe("0xOTHER");
+    expect(tracked).toEqual([[SENDER, 7, "0xOTHER"]]);
+  });
+  test("a pair needs the payment txid to match too", async () => {
+    const both = () => json(409, { message: PENDING_MSG, code: "NONCE_PENDING", txid: "0xcall", feeTxid: "0xfee" });
+    let r = run(json(200, { balance: "0", entries: [{ type: "paid_call", txid: "0xcall", feeTxid: "0xother" }] }), both());
+    expect((await caught(r.outcome)).code).toBe("BOLT_SENT_UNCONFIRMED");
+    r = run(json(200, { balance: "0", entries: [{ type: "paid_call", txid: "0xcall", feeTxid: "0xfee" }] }), both());
+    expect((await r.outcome).txid).toBe("0xcall");
+  });
+});
+
+describe("STATUS_UNKNOWN is told apart by the route", () => {
+  test("a call route whose message says withdrawal is a call", async () => {
+    mockFetch([json(400, { message: "Withdrawal of the call fee: status unknown", code: "STATUS_UNKNOWN", txid: "0xbbb" })]);
+    expect((await caught(bolt.boltWrite("/v2/transaction/call?token=sbtc", {}, ctx))).code).toBe("BOLT_CALL_UNKNOWN");
+  });
+  test("the withdraw route is a withdrawal, whatever the message says", async () => {
+    mockFetch([json(400, { message: "Broadcast could not be confirmed", code: "STATUS_UNKNOWN" })]);
+    const error = await caught(bolt.boltWrite("/v1/sponsor/sbtc-token/withdraw", {}, { sender: SENDER }));
+    expect(error.code).toBe("BOLT_WITHDRAWAL_UNKNOWN");
   });
 });
 
@@ -591,7 +751,8 @@ describe("originNonce (sponsor-call --serialized-tx)", () => {
     expect(error.suggestion).toMatch(/credit-ledger --nonce 42/);
     mockFetch([json(200, { txid: "0xaaa" })]);
     await bolt.boltWrite("/w", {}, { sender: SENDER, credit: true, nonce });
-    expect(tracked).toEqual([[SENDER, 42, "0xaaa"]]);
+    // The lost answer is recorded too (no txid known), then the success under the same nonce.
+    expect(tracked).toEqual([[SENDER, 42, ""], [SENDER, 42, "0xaaa"]]);
   });
 });
 

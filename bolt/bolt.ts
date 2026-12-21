@@ -293,12 +293,17 @@ function repeatedWithdrawalSuggestion(body: BoltErrorBody): string {
 }
 
 /** Map a Bolt error response to a structured error an agent can act on. */
-export function boltError(status: number, message: string, body: BoltErrorBody = {}): AibtcError {
+export function boltError(
+  status: number,
+  message: string,
+  body: BoltErrorBody = {},
+  route: { withdrawal?: boolean } = {}
+): AibtcError {
   // STATUS_UNKNOWN (it may have gone out) is decided by the code, so no wording can make it a "try again";
-  // the message only tells a withdrawal from a call, and both say not to send again.
+  // the route tells a withdrawal from a call, and both say not to send again.
   const known =
     (body.code === "STATUS_UNKNOWN"
-      ? /withdrawal/i.test(message)
+      ? route.withdrawal
         ? "BOLT_WITHDRAWAL_UNKNOWN"
         : "BOLT_CALL_UNKNOWN"
       : undefined) ??
@@ -383,7 +388,7 @@ async function boltRequest<T>(path: string, init?: RequestInit): Promise<T> {
         : `Bolt answered HTTP ${response.status}`;
     // A refused transfer names the network's reason in a field of its own.
     const message = typeof reason === "string" && !text.includes(reason) ? `${text} (${reason})` : text;
-    throw boltError(response.status, message, body);
+    throw boltError(response.status, message, body, { withdrawal: /\/withdraw(\?|$)/.test(path) });
   }
   return body as T;
 }
@@ -447,6 +452,8 @@ export interface WriteContext {
   nonce?: bigint;
   /** The operation is on the credit ledger: `credit-ledger --nonce` can find it. */
   credit?: boolean;
+  /** `call`: the request signs a payment at `nonce` and the call at `nonce + 1`. */
+  pair?: boolean;
   /** The transaction was passed in already signed: running the command again resends the same nonce. */
   presigned?: boolean;
 }
@@ -523,6 +530,9 @@ function unconfirmedFromNonceRefusal(refusal: AibtcError, ctx: WriteContext, res
   );
 }
 
+/** What `recover` may return, and what it is given: the refusal and the body that was sent. */
+type Recover<T> = (refusal: AibtcError, body: unknown) => T | undefined | Promise<T | undefined>;
+
 /**
  * POST a signed write. When no answer arrives (timeout, dropped connection, a
  * reply that is not Bolt's) nobody knows whether Bolt received it, so the very
@@ -539,25 +549,72 @@ function unconfirmedFromNonceRefusal(refusal: AibtcError, ctx: WriteContext, res
  * into a result is BOLT_SENT_UNCONFIRMED too (details.refusal keeps its code and
  * message): the first attempt may have gone out.
  *
- * A txid in the result (answered or recovered) is recorded in the local nonce
- * tracker under `ctx.nonce`, when the write has one.
+ * A recovered txid is only accepted when the body carries a `serializedTx` and
+ * Bolt's ledger, asked for those bytes by hash, lists the same txid (and feeTxid):
+ * a nonce refusal finds its transaction by address and nonce alone, so it may be
+ * another call's. Anything else stays BOLT_SENT_UNCONFIRMED, naming the txid.
+ *
+ * With a nonce in `ctx`, the tracker is told about the txid of the result
+ * (answered or recovered) and, when the outcome is uncertain (the request may
+ * have been broadcast and nothing says so), about the nonce(s) it may have used,
+ * with the txid when the error names one. A definite refusal records nothing. The
+ * tracker never changes the result or the error.
  */
 export async function boltWrite<T extends { txid: string }>(
   path: string,
   body: unknown,
   ctx: WriteContext,
-  recover?: (refusal: AibtcError) => T | undefined
+  recover?: Recover<T>
 ): Promise<T> {
-  const result = await postWrite(path, body, ctx, recover);
+  let result: T;
+  try {
+    result = await postWrite(path, body, ctx, recover);
+  } catch (error) {
+    await trackUncertain(ctx, error);
+    throw error;
+  }
   await trackWrite(ctx, result);
   return result;
+}
+
+/**
+ * The recovered answer, only when the ledger entry for these bytes names the
+ * same transactions. Any failure to ask or to match is "not confirmed".
+ */
+async function confirmedByLedger<T extends { txid: string; feeTxid?: unknown }>(
+  recovered: T,
+  ctx: WriteContext,
+  body: unknown
+): Promise<T | undefined> {
+  const serializedTx = (body as { serializedTx?: unknown } | null)?.serializedTx;
+  // No transaction in the body (a withdrawal): nothing to hash; the route's own `recover` is the check.
+  if (typeof serializedTx !== "string") return recovered;
+  const hex = serializedTx.trim().replace(/^0x/i, "");
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return undefined;
+  const hash = createHash("sha256").update(Buffer.from(hex, "hex")).digest("hex");
+  try {
+    const ledger = await boltRead<{ entries?: unknown }>(
+      `/v1/sponsor/${CREDIT_TOKEN}/ledger/${encodeURIComponent(ctx.sender)}?hash=${hash}`
+    );
+    if (!Array.isArray(ledger.entries)) return undefined;
+    const same = (entry: unknown) => {
+      const { txid, feeTxid } = (entry ?? {}) as { txid?: unknown; feeTxid?: unknown };
+      return (
+        txid === recovered.txid &&
+        (typeof recovered.feeTxid !== "string" || feeTxid === recovered.feeTxid)
+      );
+    };
+    return ledger.entries.some(same) ? recovered : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function postWrite<T extends { txid: string }>(
   path: string,
   body: unknown,
   ctx: WriteContext,
-  recover?: (refusal: AibtcError) => T | undefined
+  recover?: Recover<T>
 ): Promise<T> {
   let outcome = await tryPost(path, body);
   const first = outcome;
@@ -574,8 +631,9 @@ async function postWrite<T extends { txid: string }>(
   if ("refusal" in outcome) {
     const refusal = outcome.refusal;
     if (resent) {
-      const recovered = recover?.(refusal);
-      if (recovered !== undefined) return recovered;
+      const candidate = await recover?.(refusal, body);
+      const recovered = candidate && (await confirmedByLedger(candidate, ctx, body));
+      if (recovered) return recovered;
     }
     const unconfirmed = unconfirmedFromNonceRefusal(refusal, ctx, resent);
     if (unconfirmed) throw unconfirmed;
@@ -594,7 +652,14 @@ async function postWrite<T extends { txid: string }>(
     }
     // The first attempt got no answer and may have been broadcast: whatever the repeat was refused for
     // (a rate limit, a balance the first attempt already spent...), the operation may be done.
-    throw sentUnconfirmed(ctx, refusal.message, { refusal: { code: refusal.code, message: refusal.message } });
+    // txid, feeTxid and credit (STATUS_UNKNOWN, CALL_NOT_SENT) go up a level, as for a first-attempt nonce refusal.
+    const { txid, feeTxid, credit } = (refusal.details ?? {}) as Record<string, unknown>;
+    throw sentUnconfirmed(ctx, refusal.message, {
+      refusal: { code: refusal.code, message: refusal.message, details: refusal.details },
+      ...(txid !== undefined && { txid }),
+      ...(feeTxid !== undefined && { feeTxid }),
+      ...(credit !== undefined && { credit }),
+    });
   }
   const answer = (outcome as { answer: unknown }).answer;
   if (typeof answer !== "object" || answer === null || typeof (answer as { txid?: unknown }).txid !== "string") {
@@ -630,9 +695,10 @@ async function nextNonce(address: string): Promise<bigint> {
 }
 
 /**
- * Tell the local nonce tracker a nonce went out in a transaction Bolt broadcast
- * (not through acquireNonce), so other processes sharing it do not reuse it.
- * A tracker failure never fails the command.
+ * Tell the local nonce tracker a nonce went out (or may have) in a transaction Bolt
+ * broadcast, not through acquireNonce, so other processes sharing it do not reuse it.
+ * The nonce itself still comes from Hiro. A tracker failure never fails the command
+ * and never changes an error.
  */
 async function trackNonce(address: string, nonce: bigint, txid: string): Promise<void> {
   try {
@@ -654,6 +720,39 @@ async function trackWrite(ctx: WriteContext, answer: { txid: string; feeTxid?: u
   } else {
     await trackNonce(ctx.sender, ctx.nonce, answer.txid);
   }
+}
+
+/** Codes of an error that leaves it unknown whether the request was broadcast. */
+const UNCERTAIN_CODES = new Set([
+  "BOLT_SENT_UNCONFIRMED",
+  "BOLT_CALL_UNKNOWN",
+  "BOLT_UNRECOGNIZED",
+  "BOLT_CALL_NOT_SENT",
+]);
+
+/**
+ * Record in the tracker the nonce(s) a write may have used, when its error says the
+ * outcome is unknown or that the payment went out: the tracker then keeps another
+ * process from reusing them. A definite refusal records nothing. The call
+ * (`nonce + 1`) is left out when it was not sent (CALL_NOT_SENT) or when only the
+ * payment is unknown (the call is sent only after the payment).
+ */
+async function trackUncertain(ctx: WriteContext, error: unknown): Promise<void> {
+  if (ctx.nonce === undefined || !(error instanceof AibtcError) || !UNCERTAIN_CODES.has(error.code)) return;
+  const { txid, feeTxid, boltCode } = (error.details ?? {}) as {
+    txid?: unknown;
+    feeTxid?: unknown;
+    boltCode?: unknown;
+  };
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  if (!ctx.pair) {
+    await trackNonce(ctx.sender, ctx.nonce, text(feeTxid) || text(txid));
+    return;
+  }
+  await trackNonce(ctx.sender, ctx.nonce, text(feeTxid));
+  const paymentOnly =
+    error.code === "BOLT_CALL_NOT_SENT" || (boltCode === "STATUS_UNKNOWN" && (txid === undefined || txid === feeTxid));
+  if (!paymentOnly) await trackNonce(ctx.sender, ctx.nonce + 1n, text(txid));
 }
 
 interface CallSpec {
@@ -1072,7 +1171,7 @@ program
           const result = await boltWrite<{ txid: string; feeTxid: string }>(
             "/v2/transaction/call?token=sbtc",
             body,
-            { sender, nonce, credit: true },
+            { sender, nonce, credit: true, pair: true },
             paidCallFromNonceRefusal
           );
           return { result, nonce, total };

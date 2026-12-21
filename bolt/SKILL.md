@@ -317,6 +317,13 @@ is behind the account's next one (`NONCE_MISMATCH`) do `sponsor-call` and `call`
 sign again, once, at the nonce Bolt names; `transfer` and `credit-deposit`
 never sign again on their own.
 
+The nonce to sign with comes from the Stacks API (`possible_next_nonce`); Bolt
+does not consult the shared nonce tracker used by other write skills. Avoid
+running another write from the same wallet at the same moment: both can pick
+the same nonce, and one of the two transactions is rejected. What Bolt sent, or
+may have sent, is recorded in the tracker when the wallet already has an entry
+there.
+
 ## Errors
 
 Errors are `{ error, code, suggestion, docsRef, details }` with a non-zero exit code.
