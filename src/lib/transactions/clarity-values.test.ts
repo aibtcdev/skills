@@ -101,6 +101,17 @@ describe("parseArgToClarityValue", () => {
   test("unknown type throws", () => {
     expect(() => parseArgToClarityValue({ type: "unknown", value: 1 })).toThrow("Unknown type");
   });
+
+  test("typed bool accepts only real booleans", () => {
+    expect(clarityToString(parseArgToClarityValue({ type: "bool", value: true }))).toBe("true");
+    expect(clarityToString(parseArgToClarityValue({ type: "bool", value: false }))).toBe("false");
+  });
+
+  // #505: boolCV coerces by truthiness, so these used to sign as `true` (or
+  // silently as `false` for 0 / ""). They must be rejected instead.
+  test.each(["false", "true", "no", "", 0, 1, null])("typed bool rejects non-boolean %p", (value) => {
+    expect(() => parseArgToClarityValue({ type: "bool", value })).toThrow("bool type requires a boolean value");
+  });
 });
 
 describe("clarity helper creators", () => {

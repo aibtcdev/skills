@@ -1677,9 +1677,9 @@ program
         poxCycle: poxInfo,
         message: isStacking
           ? `Stacking ${formatStx(lockedMicro)} (${formatStx(liquidMicro)} liquid). ` +
-            `${enrollmentStatus.enrolled ? "Dual stacking enrolled." : "Not enrolled in dual stacking."}`
+            `${enrollmentStatus.enrolled ? "Dual stacking enrolled." : "Not enrolled in dual stacking."} Dual Stacking ended at Bitcoin block 966,350 (#510).`
           : `Not currently stacking. ${formatStx(balanceMicro)} STX available. ` +
-            `${enrollmentStatus.enrolled ? "Dual stacking enrolled." : "Not enrolled in dual stacking."}`,
+            `${enrollmentStatus.enrolled ? "Dual stacking enrolled." : "Not enrolled in dual stacking."} Dual Stacking ended at Bitcoin block 966,350 (#510).`,
       });
     } catch (error) {
       handleError(error);
