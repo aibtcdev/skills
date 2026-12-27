@@ -87,7 +87,6 @@ npx skills add @aibtc/mcp-server/skill
 | `wallet_switch` | Switch active wallet |
 | `wallet_delete` | Delete a wallet |
 | `wallet_export` | Export wallet mnemonic |
-| `wallet_status` | Check wallet status (addresses + lock state) |
 | `wallet_set_timeout` | Set auto-lock timeout (default: 15 minutes) |
 
 ### Bitcoin L1
@@ -96,10 +95,8 @@ npx skills add @aibtc/mcp-server/skill
 |------|-------------|
 | `get_btc_balance` | Get BTC balance (confirmed + unconfirmed) |
 | `get_btc_fees` | Fee estimates (fast, medium, slow) in sat/vB |
-| `get_btc_utxos` | List UTXOs for address |
+| `get_btc_utxos` | List UTXOs for address (`type`: `all`, `cardinal` = safe to spend, `ordinal` = inscriptions/runes) |
 | `transfer_btc` | Send BTC (uses cardinal UTXOs by default) |
-| `get_cardinal_utxos` | Safe-to-spend UTXOs (no inscriptions) |
-| `get_ordinal_utxos` | UTXOs containing inscriptions |
 
 ### Bitcoin Inscriptions
 
@@ -159,7 +156,6 @@ Use the default `"nostr"` source unless you already have a Nostr identity establ
 
 | Tool | Description |
 |------|-------------|
-| `sbtc_get_balance` | Get sBTC balance |
 | `sbtc_transfer` | Send sBTC |
 | `sbtc_get_deposit_info` | Get BTC deposit instructions for sBTC peg |
 | `sbtc_get_peg_info` | Get peg ratio and TVL |

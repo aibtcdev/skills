@@ -102,7 +102,7 @@ The skill is stateless — it reads current on-chain balance each invocation. No
 
 ## Limitations
 
-- Uses MCP tool `sbtc_get_balance` for balance reads. If MCP server is unreachable, falls back to Hiro API.
+- Uses MCP tool `get_token_balance` (token `sBTC`) for balance reads. If MCP server is unreachable, falls back to Hiro API.
 - Zest position read uses `zest_get_position`. Position data is informational only (not used in funnel decision).
 - Reserve threshold is configurable per-run but has a hard floor of 50k sats to prevent accidental full depletion.
 

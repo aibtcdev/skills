@@ -404,8 +404,6 @@
         "get_btc_fees",
         "get_btc_utxos",
         "transfer_btc",
-        "get_cardinal_utxos",
-        "get_ordinal_utxos",
         "get_rune_utxos",
         "get_inscriptions_by_address"
       ],
@@ -1963,7 +1961,7 @@
       "author": "whoabuddy",
       "authorAgent": "Trustless Indra",
       "mcpTools": [
-        "sbtc_get_balance",
+        "get_token_balance",
         "sbtc_transfer",
         "sbtc_get_deposit_info",
         "sbtc_get_peg_info",
@@ -2646,7 +2644,6 @@
         "wallet_export",
         "wallet_rotate_password",
         "wallet_set_timeout",
-        "wallet_status",
         "get_wallet_info"
       ],
       "install": "bun install"
